@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { debit } = require('../utils/balance');
 const Transaction = require('../models/Transaction');
 const Message = require('../models/Message');
 const DataConsent = require('../models/DataConsent');
@@ -138,6 +139,15 @@ exports.resolveTransaction = async (req, res) => {
       });
     }
 
+    // Claim it first, so two managers clicking at once cannot move the money twice
+    const claimed = await Transaction.updateOne(
+      { _id: transaction._id, status: 'pending' },
+      { status: action === 'approve' ? 'completed' : 'rejected' }
+    );
+    if (claimed.modifiedCount !== 1) {
+      return res.status(400).json({ success: false, message: 'Transaction was already handled.' });
+    }
+
     const sender = transaction.senderUserId;
     const receiver = transaction.receiverUserId;
     const senderName = sender ? `${sender.firstName} ${sender.lastName}` : 'Self';
@@ -151,22 +161,13 @@ exports.resolveTransaction = async (req, res) => {
           { $inc: { 'accounts.$.balance': transaction.amount } }
         );
       } else {
-        const senderAccount = sender.accounts.find(
-          (acc) => acc.accountNumber === transaction.senderAccountNum
-        );
-
-        if (!senderAccount || senderAccount.balance < transaction.amount) {
+        if (!(await debit(sender._id, transaction.senderAccountNum, transaction.amount))) {
+          await Transaction.updateOne({ _id: transaction._id }, { status: 'pending' });
           return res.status(400).json({
             success: false,
             message: 'Sender has insufficient funds to complete this transfer.',
           });
         }
-
-        // Execute the transfer
-        await User.updateOne(
-          { _id: sender._id, 'accounts.accountNumber': transaction.senderAccountNum },
-          { $inc: { 'accounts.$.balance': -transaction.amount } }
-        );
 
         await User.updateOne(
           { _id: receiver._id, 'accounts.accountNumber': transaction.receiverAccountNum },
@@ -195,44 +196,38 @@ exports.resolveTransaction = async (req, res) => {
     // Send notifications to sender & receiver
     if (action === 'approve') {
       if (transaction.type === 'deposit') {
-        sendTransactionEmail({
-          email: receiver.email,
+        sendTransactionEmail(receiver.email, {
           name: receiverName,
           subject: `Deposit Request Approved: Credit Alert`,
           amount: transaction.amount,
-          type: 'Credit',
-          accountNum: transaction.receiverAccountNum,
+          type: 'credit',
           status: 'completed',
           counterpartyName: 'Self-Deposit',
-          accountNumber: 'N/A',
+          accountNumber: transaction.receiverAccountNum,
         }).catch(() => {});
 
         if (receiver.phone) {
           sendTransactionSMS(receiver.phone, `VaultBank: Your deposit request of ₹${transaction.amount.toLocaleString('en-IN')} to A/C ••${transaction.receiverAccountNum.slice(-4)} was APPROVED.`);
         }
       } else {
-        sendTransactionEmail({
-          email: sender.email,
+        sendTransactionEmail(sender.email, {
           name: senderName,
           subject: `Transaction Approved: Debit Alert`,
           amount: transaction.amount,
-          type: 'Debit',
-          accountNum: transaction.senderAccountNum,
+          type: 'debit',
           status: 'completed',
           counterpartyName: receiverName,
-          accountNumber: transaction.receiverAccountNum,
+          accountNumber: transaction.senderAccountNum,
         }).catch(() => {});
 
-        sendTransactionEmail({
-          email: receiver.email,
+        sendTransactionEmail(receiver.email, {
           name: receiverName,
           subject: `Transaction Alert: Credit`,
           amount: transaction.amount,
-          type: 'Credit',
-          accountNum: transaction.receiverAccountNum,
+          type: 'credit',
           status: 'completed',
           counterpartyName: senderName,
-          accountNumber: transaction.senderAccountNum,
+          accountNumber: transaction.receiverAccountNum,
         }).catch(() => {});
 
         if (sender.phone) {
@@ -244,16 +239,14 @@ exports.resolveTransaction = async (req, res) => {
       }
     } else {
       if (transaction.type === 'deposit') {
-        sendTransactionEmail({
-          email: receiver.email,
+        sendTransactionEmail(receiver.email, {
           name: receiverName,
           subject: `Deposit Request Rejected`,
           amount: transaction.amount,
-          type: 'Credit',
-          accountNum: transaction.receiverAccountNum,
+          type: 'credit',
           status: 'rejected',
           counterpartyName: 'Self-Deposit',
-          accountNumber: 'N/A',
+          accountNumber: transaction.receiverAccountNum,
           rejectionReason: transaction.rejectionReason,
         }).catch(() => {});
 
@@ -261,16 +254,14 @@ exports.resolveTransaction = async (req, res) => {
           sendTransactionSMS(receiver.phone, `VaultBank: Your deposit request of ₹${transaction.amount.toLocaleString('en-IN')} was REJECTED by branch manager. Reason: ${transaction.rejectionReason}`);
         }
       } else {
-        sendTransactionEmail({
-          email: sender.email,
+        sendTransactionEmail(sender.email, {
           name: senderName,
           subject: `Transaction Rejected: Transfer Cancelled`,
           amount: transaction.amount,
-          type: 'Debit',
-          accountNum: transaction.senderAccountNum,
+          type: 'debit',
           status: 'rejected',
           counterpartyName: receiverName,
-          accountNumber: transaction.receiverAccountNum,
+          accountNumber: transaction.senderAccountNum,
           rejectionReason: transaction.rejectionReason,
         }).catch(() => {});
 

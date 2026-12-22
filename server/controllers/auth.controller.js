@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
+const { safeClientUrl } = require('../config/clientUrl');
 
 // POST /api/auth/login
 exports.login = async (req, res) => {
@@ -265,7 +266,7 @@ exports.googleCallback = (req, res, next) => {
   const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
   const host = req.get('host');
   const dynamicCallbackUrl = `${protocol}://${host}/api/auth/google/callback`;
-  const clientUrl = req.query.state || process.env.CLIENT_URL || 'http://localhost:5173';
+  const clientUrl = safeClientUrl(req.query.state);
 
   passport.authenticate('google', {
     session: false,

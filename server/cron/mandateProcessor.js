@@ -1,12 +1,13 @@
 const cron = require('node-cron');
 const Mandate = require('../models/Mandate');
 const User = require('../models/User');
+const { debit } = require('../utils/balance');
 const Transaction = require('../models/Transaction');
 const { sendMandateEmail, sendTransactionSMS } = require('../utils/notifications');
 
 /**
  * Process mandates that are due today or earlier.
- * Runs daily at 6:00 AM IST (0:30 UTC).
+ * Runs daily at 6:00 AM IST.
  */
 const processMandates = async () => {
   console.log('[CRON] Running mandate processor...');
@@ -52,10 +53,10 @@ const processMandates = async () => {
         }
 
         // Deduct amount
-        await User.updateOne(
-          { _id: user._id, 'accounts.accountNumber': mandate.customerAccountNum },
-          { $inc: { 'accounts.$.balance': -mandate.amount } }
-        );
+        if (!(await debit(user._id, mandate.customerAccountNum, mandate.amount))) {
+          console.log(`[CRON] Balance changed for mandate ${mandate._id}, skipping.`);
+          continue;
+        }
 
         // Create transaction record
         await Transaction.create({
@@ -119,11 +120,10 @@ const processMandates = async () => {
 
 /**
  * Start the cron schedule.
- * Runs daily at 6:00 AM IST (00:30 UTC).
+ * Runs daily at 6:00 AM IST.
  */
 const startMandateCron = () => {
-  // Run at 6:00 AM IST daily = 00:30 UTC
-  cron.schedule('30 0 * * *', processMandates, {
+  cron.schedule('0 6 * * *', processMandates, {
     timezone: 'Asia/Kolkata',
   });
 
