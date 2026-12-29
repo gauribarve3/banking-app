@@ -295,8 +295,13 @@ exports.googleCallback = (req, res, next) => {
         // Check if email already exists
         user = await User.findOne({ email: profile.emails[0].value.toLowerCase() });
         if (user) {
-          // Link Google ID to existing user
+          if (profile.emails[0].verified === false) {
+            return res.redirect(`${clientUrl}/login?error=google_auth_failed`);
+          }
+          // Link Google ID to existing user. Sign-up never proved who owns this email, but Google has,
+          // so a password set by someone else must stop working.
           user.googleId = profile.id;
+          user.password = undefined;
           await user.save();
         } else {
           // Create new user from Google profile (Hardcoded 12-digit Indian account numbers)

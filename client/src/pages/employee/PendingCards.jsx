@@ -78,6 +78,21 @@ export default function PendingCards() {
     }
   };
 
+  const handleUnfreeze = async (customer) => {
+    if (!window.confirm(`Unfreeze the credit card of ${customer.firstName} ${customer.lastName}? They can spend and repay again; their dues stay the same.`)) return;
+
+    setActionLoading(customer._id);
+    try {
+      await apiClient.patch(`/employee/credit-cards/${customer._id}/unfreeze`);
+      await fetchOverview();
+    } catch (err) {
+      console.error('Unfreeze card error:', err);
+      alert(err.response?.data?.message || 'Failed to unfreeze the card.');
+    } finally {
+      setActionLoading('');
+    }
+  };
+
   const handleOpenSuggest = (customer) => {
     setSuggestModal(customer);
     setSuggestMessage(
@@ -284,6 +299,17 @@ export default function PendingCards() {
                               />
                             </div>
                           </div>
+
+                          {cc.status === 'frozen' && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              isLoading={actionLoading === cust._id}
+                              onClick={() => handleUnfreeze(cust)}
+                            >
+                              Unfreeze card
+                            </Button>
+                          )}
                         </div>
                       ) : (
                         <div className="overview-item__no-card">
