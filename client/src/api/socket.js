@@ -13,5 +13,6 @@ if (socketUrl) {
 
 export const socket = io(socketUrl, {
   autoConnect: false,
-  withCredentials: true
+  withCredentials: true,
+  auth: (cb) => cb({ token: localStorage.getItem('vaultbank_token') })
 });

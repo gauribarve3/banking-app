@@ -37,9 +37,10 @@ const seed = async () => {
     }
     console.log('Cleared existing data.');
 
-    // Hash password (shared for all demo accounts)
+    // One shared demo password: SEED_PASSWORD, or a new random one printed at the end
+    const seedPassword = process.env.SEED_PASSWORD || crypto.randomBytes(12).toString('base64url');
     const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash('password123', salt);
+    const hashedPassword = await bcrypt.hash(seedPassword, salt);
 
     // Create branches
     const branch1 = await Branch.create({
@@ -404,7 +405,7 @@ const seed = async () => {
     // Summary
     console.log('\n=== SEED COMPLETE ===');
     console.log('Login credentials (all accounts use the same password):');
-    console.log('  Password: password123\n');
+    console.log(`  Password: ${seedPassword}\n`);
     console.log('  Admin:    admin@vaultbank.com');
     console.log('  Employee: james@vaultbank.com');
     console.log('  Employee: maria@vaultbank.com');
