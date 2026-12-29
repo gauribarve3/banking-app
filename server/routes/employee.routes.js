@@ -9,6 +9,7 @@ const {
   toggleAccountFreeze,
   getPendingCreditCards,
   resolveCreditCard,
+  unfreezeCreditCard,
   getAllCustomerCardStatuses,
   getReceivedMessages,
   replyMessage,
@@ -31,6 +32,7 @@ router.patch('/customers/:id/freeze', toggleAccountFreeze);
 router.get('/credit-cards/pending', getPendingCreditCards);
 router.get('/credit-cards/overview', getAllCustomerCardStatuses);
 router.patch('/credit-cards/:customerId/resolve', resolveCreditCard);
+router.patch('/credit-cards/:customerId/unfreeze', unfreezeCreditCard);
 
 // Inbox Messaging
 router.get('/messages', getReceivedMessages);

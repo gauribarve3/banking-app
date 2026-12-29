@@ -165,7 +165,7 @@ exports.resolveTransaction = async (req, res) => {
           await Transaction.updateOne({ _id: transaction._id }, { status: 'pending' });
           return res.status(400).json({
             success: false,
-            message: 'Sender has insufficient funds to complete this transfer.',
+            message: 'The sender cannot pay this transfer: not enough money, a frozen account or a locked fixed deposit.',
           });
         }
 
@@ -411,6 +411,24 @@ exports.resolveCreditCard = async (req, res) => {
     res.json({ success: true, message: `Credit card application ${action}d successfully.`, customer });
   } catch (error) {
     console.error('Resolve credit card error:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
+};
+
+// PATCH /api/employee/credit-cards/:customerId/unfreeze
+exports.unfreezeCreditCard = async (req, res) => {
+  try {
+    // Only the customer's own manager; the debt and limit stay as they are
+    const result = await User.updateOne(
+      { _id: req.params.customerId, assignedEmployeeId: req.user._id, 'creditCard.status': 'frozen' },
+      { $set: { 'creditCard.status': 'active' } }
+    );
+    if (result.modifiedCount !== 1) {
+      return res.status(404).json({ success: false, message: 'No frozen card found for this customer among your customers.' });
+    }
+    res.json({ success: true, message: 'Credit card unfrozen.' });
+  } catch (error) {
+    console.error('Unfreeze credit card error:', error);
     res.status(500).json({ success: false, message: 'Server error.' });
   }
 };

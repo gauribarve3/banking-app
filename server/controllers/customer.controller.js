@@ -1,12 +1,13 @@
 const User = require('../models/User');
 const { isPhone } = require('../utils/validate');
-const { debit } = require('../utils/balance');
+const { debit, canPay, isLockedFD } = require('../utils/balance');
 const Transaction = require('../models/Transaction');
 const Message = require('../models/Message');
 const DataConsent = require('../models/DataConsent');
 const { sendTransactionEmail, sendTransactionSMS } = require('../utils/notifications');
 
 const LARGE_TRANSFER_THRESHOLD = 10000;
+const STARTING_CARD_LIMIT = 10000;
 
 // GET /api/customer/accounts
 exports.getAccounts = async (req, res) => {
@@ -191,6 +192,13 @@ exports.initiateTransfer = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: 'Your account is frozen. Contact your branch manager.',
+      });
+    }
+
+    if (isLockedFD(senderAccount)) {
+      return res.status(403).json({
+        success: false,
+        message: 'This fixed deposit is locked until its maturity date.',
       });
     }
 
@@ -506,8 +514,8 @@ exports.applyForCreditCard = async (req, res) => {
       return res.status(400).json({ success: false, message: 'You are not eligible for a credit card. Requires minimum ₹50,000 total balance.' });
     }
 
-    if (user.creditCard && ['applied', 'active'].includes(user.creditCard.status)) {
-      return res.status(400).json({ success: false, message: 'You have already applied or have an active card.' });
+    if (user.creditCard && ['applied', 'active', 'frozen'].includes(user.creditCard.status)) {
+      return res.status(400).json({ success: false, message: 'You already have a card or a pending application. If your card is frozen, contact your branch manager.' });
     }
 
     user.creditCard = {
@@ -614,13 +622,17 @@ exports.repayCreditCard = async (req, res) => {
     if (!account) {
       return res.status(404).json({ success: false, message: 'Source account not found.' });
     }
+    if (account.isFrozen) {
+      return res.status(403).json({ success: false, message: 'Source account is frozen.' });
+    }
+    if (isLockedFD(account)) {
+      return res.status(403).json({ success: false, message: 'This fixed deposit is locked until its maturity date.' });
+    }
     if (account.balance < payAmount) {
       return res.status(400).json({ success: false, message: 'Insufficient funds in selected account.' });
     }
 
-    // Deduct from bank account
-    account.balance -= payAmount;
-
+    const outstandingBefore = user.creditCard.outstandingAmount;
     const now = new Date();
     const isLate = now > new Date(user.creditCard.dueDate);
     let cibilChange = isLate ? -35 : 15;
@@ -644,7 +656,20 @@ exports.repayCreditCard = async (req, res) => {
       user.creditCard.dueDate = nextDue;
     }
 
-    await user.save();
+    // Take the money and update the card in one step, only if neither changed since we read them
+    const paid = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        'creditCard.status': 'active',
+        'creditCard.outstandingAmount': outstandingBefore,
+        accounts: canPay(sourceAccountNum, payAmount),
+      },
+      { $inc: { 'accounts.$.balance': -payAmount }, $set: { creditCard: user.creditCard.toObject() } },
+      { new: true }
+    );
+    if (!paid) {
+      return res.status(409).json({ success: false, message: 'Your account or card just changed. Please try again.' });
+    }
 
     // Log repayment transaction
     await Transaction.create({
@@ -659,8 +684,8 @@ exports.repayCreditCard = async (req, res) => {
     res.json({
       success: true,
       message: `Repayment of ₹${payAmount.toLocaleString('en-IN')} successful. CIBIL score is now ${newCibil}.`,
-      creditCard: user.creditCard,
-      accounts: user.accounts
+      creditCard: paid.creditCard,
+      accounts: paid.accounts
     });
   } catch (error) {
     console.error('Repay credit card error:', error);
@@ -867,6 +892,19 @@ exports.requestLimitIncreaseConsent = async (req, res) => {
       return res.status(400).json({ success: false, message: 'You do not have an active credit card.' });
     }
 
+    // One self-service increase per card. Checked and applied in one step, so repeated clicks cannot stack it.
+    let upgraded;
+    if (action === 'grant') {
+      upgraded = await User.findOneAndUpdate(
+        { _id: user._id, 'creditCard.status': 'active', 'creditCard.cardLimit': { $lte: STARTING_CARD_LIMIT } },
+        { $inc: { 'creditCard.cardLimit': 15000, 'creditCard.availableLimit': 15000 } },
+        { new: true }
+      );
+      if (!upgraded) {
+        return res.status(400).json({ success: false, message: 'Your card limit has already been increased once. Please contact your branch manager.' });
+      }
+    }
+
     // Identify relationship manager or default employee
     const managerId = user.assignedEmployeeId || req.user._id; 
 
@@ -881,16 +919,11 @@ exports.requestLimitIncreaseConsent = async (req, res) => {
       expiresAt: action === 'grant' ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) : null
     });
 
-    if (action === 'grant') {
-      // Increase limits by 15,000
-      user.creditCard.cardLimit = (user.creditCard.cardLimit || 0) + 15000;
-      user.creditCard.availableLimit = (user.creditCard.availableLimit || 0) + 15000;
-      await user.save();
-
+    if (upgraded) {
       return res.json({ 
         success: true, 
         message: 'Consent granted. Your credit card limit has been upgraded by ₹15,000!', 
-        creditCard: user.creditCard,
+        creditCard: upgraded.creditCard,
         consent 
       });
     }

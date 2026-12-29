@@ -6,8 +6,11 @@ import Input from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Badge from '../../components/ui/Badge';
 import FraudWarningModal from '../../components/FraudWarningModal';
-import { formatCurrency } from '../../utils/format';
+import { formatCurrency, formatDate } from '../../utils/format';
 import './TransferPage.css';
+
+// The server applies the same rule
+const isLockedFD = (acc) => acc.accountType === 'FD' && !(new Date(acc.maturityDate) <= new Date());
 
 export default function TransferPage() {
   const [accounts, setAccounts] = useState([]);
@@ -81,6 +84,7 @@ export default function TransferPage() {
     const selectedAcc = accounts.find((a) => a.accountNumber === fromAccount);
     if (selectedAcc) {
       if (selectedAcc.isFrozen) errs.from = 'This account is frozen.';
+      if (isLockedFD(selectedAcc)) errs.from = 'This fixed deposit is locked until its maturity date.';
       if (parseFloat(amount) > selectedAcc.balance) errs.amount = 'Insufficient funds.';
     }
 
@@ -181,9 +185,10 @@ export default function TransferPage() {
                 onChange={(e) => setFromAccount(e.target.value)}
               >
                 {accounts.map((acc) => (
-                  <option key={acc._id} value={acc.accountNumber} disabled={acc.isFrozen}>
+                  <option key={acc._id} value={acc.accountNumber} disabled={acc.isFrozen || isLockedFD(acc)}>
                     {acc.accountType.charAt(0).toUpperCase() + acc.accountType.slice(1)} — {acc.accountNumber} ({formatCurrency(acc.balance)})
                     {acc.isFrozen ? ' [FROZEN]' : ''}
+                    {isLockedFD(acc) ? ` [LOCKED${acc.maturityDate ? ` until ${formatDate(acc.maturityDate)}` : ''}]` : ''}
                   </option>
                 ))}
               </select>
