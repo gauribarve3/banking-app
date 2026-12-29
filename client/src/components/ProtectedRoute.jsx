@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 const roleHome = {
@@ -9,6 +9,8 @@ const roleHome = {
 
 export default function ProtectedRoute({ allowedRoles, children }) {
   const { isAuthenticated, isLoading, user } = useAuth();
+  // window.location would not re-render this after the redirect below, leaving a blank page
+  const { pathname } = useLocation();
 
   if (isLoading) {
     return (
@@ -28,7 +30,7 @@ export default function ProtectedRoute({ allowedRoles, children }) {
 
   // Force first-time Google sign-ins or unassigned customers to choose their invited branch manager
   if (user && user.role === 'customer' && !user.assignedEmployeeId) {
-    if (window.location.pathname !== '/customer/setup-manager') {
+    if (pathname !== '/customer/setup-manager') {
       return <Navigate to="/customer/setup-manager" replace />;
     }
   }

@@ -62,29 +62,5 @@ exports.securityGuard = (req, res, next) => {
     req.params = sanitizeObject(req.params);
   }
 
-  // 3. Strict schema validations for auth routes
-  if (req.path === '/login' || req.path === '/signup') {
-    const { email, password } = req.body;
-    
-    if (req.path === '/login') {
-      if (!email || !password) {
-        return res.status(400).json({ success: false, message: 'Email and password are required.' });
-      }
-    }
-    
-    if (req.path === '/signup') {
-      const { firstName, lastName } = req.body;
-      if (!firstName || !lastName || !email || !password) {
-        return res.status(400).json({ success: false, message: 'All required fields must be supplied.' });
-      }
-      if (typeof email === 'string' && !email.includes('@')) {
-        return res.status(400).json({ success: false, message: 'Invalid email address format.' });
-      }
-      if (password && password.length < 6) {
-        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
-      }
-    }
-  }
-
   next();
 };

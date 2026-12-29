@@ -7,6 +7,7 @@ import Input from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Table from '../../components/ui/Table';
 import { formatCurrency } from '../../utils/format';
+import { EMAIL_PATTERN, EMAIL_HINT, PASSWORD_PATTERN, PASSWORD_HINT } from '../../utils/validation';
 import './ManageEmployees.css';
 
 export default function ManageEmployees() {
@@ -212,6 +213,8 @@ export default function ManageEmployees() {
             type="email"
             value={formData.email}
             onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            pattern={EMAIL_PATTERN}
+            title={EMAIL_HINT}
             required
           />
 
@@ -221,6 +224,8 @@ export default function ManageEmployees() {
             type="password"
             value={formData.password}
             onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+            pattern={PASSWORD_PATTERN}
+            title={PASSWORD_HINT}
             required
           />
 

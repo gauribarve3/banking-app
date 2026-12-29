@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
 import { formatDate } from '../../utils/format';
+import { PASSWORD_PATTERN, PASSWORD_HINT } from '../../utils/validation';
 import './CustomerProfile.css';
 
 export default function CustomerProfile() {
@@ -381,8 +382,11 @@ export default function CustomerProfile() {
               value={passwordData.newPassword}
               onChange={(e) => setPasswordData(p => ({ ...p, newPassword: e.target.value }))}
               required
-              minLength={6}
+              pattern={PASSWORD_PATTERN}
+              title={PASSWORD_HINT}
+              aria-describedby="new-password-hint"
             />
+            <small id="new-password-hint">{PASSWORD_HINT}.</small>
           </div>
           <div className="password-field">
             <label htmlFor="confirm-new-password">Confirm New Password</label>

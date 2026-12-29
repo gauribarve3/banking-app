@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { isPhone } = require('../utils/validate');
 const Transaction = require('../models/Transaction');
 const Message = require('../models/Message');
 const DataConsent = require('../models/DataConsent');
@@ -115,6 +116,10 @@ exports.getProfile = async (req, res) => {
 exports.updateProfile = async (req, res) => {
   try {
     const { firstName, lastName, phone, address, dateOfBirth } = req.body;
+
+    if (phone && !isPhone(phone)) {
+      return res.status(400).json({ success: false, message: 'Phone number must be 10 digits.' });
+    }
 
     const updateData = {};
     if (firstName) updateData.firstName = firstName;

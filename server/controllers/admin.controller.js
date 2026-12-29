@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
+const { isEmail, passwordProblem } = require('../utils/validate');
 const Transaction = require('../models/Transaction');
 const Branch = require('../models/Branch');
 const crypto = require('crypto');
@@ -114,6 +115,18 @@ exports.createEmployee = async (req, res) => {
         success: false,
         message: 'firstName, lastName, email, and password are required.',
       });
+    }
+
+    if (!isEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid email address, like you@example.com.',
+      });
+    }
+
+    const problem = await passwordProblem(password);
+    if (problem) {
+      return res.status(400).json({ success: false, message: problem });
     }
 
     // Check for duplicate email
