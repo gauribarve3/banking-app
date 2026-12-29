@@ -1,4 +1,6 @@
 const User = require('../models/User');
+const { isPhone } = require('../utils/validate');
+const { debit } = require('../utils/balance');
 const Transaction = require('../models/Transaction');
 const Message = require('../models/Message');
 const DataConsent = require('../models/DataConsent');
@@ -116,6 +118,10 @@ exports.updateProfile = async (req, res) => {
   try {
     const { firstName, lastName, phone, address, dateOfBirth } = req.body;
 
+    if (phone && !isPhone(phone)) {
+      return res.status(400).json({ success: false, message: 'Phone number must be 10 digits.' });
+    }
+
     const updateData = {};
     if (firstName) updateData.firstName = firstName;
     if (lastName) updateData.lastName = lastName;
@@ -223,6 +229,10 @@ exports.initiateTransfer = async (req, res) => {
     const needsApproval = transferAmount > LARGE_TRANSFER_THRESHOLD;
     const status = needsApproval ? 'pending' : 'completed';
 
+    if (!needsApproval && !(await debit(sender._id, fromAccountNum, transferAmount))) {
+      return res.status(400).json({ success: false, message: 'Insufficient funds.' });
+    }
+
     // Create transaction record
     const transaction = await Transaction.create({
       senderUserId: sender._id,
@@ -235,14 +245,8 @@ exports.initiateTransfer = async (req, res) => {
       description: description || '',
     });
 
-    // If no approval needed, execute the transfer immediately
+    // If no approval needed, the sender was already debited above
     if (!needsApproval) {
-      // Debit sender
-      await User.updateOne(
-        { _id: sender._id, 'accounts.accountNumber': fromAccountNum },
-        { $inc: { 'accounts.$.balance': -transferAmount } }
-      );
-
       // Credit receiver
       await User.updateOne(
         { _id: receiver._id, 'accounts.accountNumber': toAccountNum },
@@ -260,6 +264,7 @@ exports.initiateTransfer = async (req, res) => {
 
     // Notify sender (debit)
     sendTransactionEmail(sender.email, {
+      subject: needsApproval ? 'Transfer waiting for approval' : undefined,
       type: 'debit',
       amount: transferAmount,
       description: description || 'Fund Transfer',
@@ -268,8 +273,8 @@ exports.initiateTransfer = async (req, res) => {
       accountNumber: fromAccountNum,
     }).catch(() => {});
 
-    // Notify receiver (credit)
-    sendTransactionEmail(receiver.email, {
+    // Notify receiver (credit), once the money has really arrived
+    if (!needsApproval) sendTransactionEmail(receiver.email, {
       type: 'credit',
       amount: transferAmount,
       description: description || 'Fund Transfer',
@@ -337,10 +342,9 @@ exports.createFD = async (req, res) => {
     maturityDate.setMonth(maturityDate.getMonth() + months);
 
     // Debit source account
-    await User.updateOne(
-      { _id: user._id, 'accounts.accountNumber': sourceAccountNumber },
-      { $inc: { 'accounts.$.balance': -fdAmount } }
-    );
+    if (!(await debit(user._id, sourceAccountNumber, fdAmount))) {
+      return res.status(400).json({ success: false, message: 'Insufficient funds in the selected source account.' });
+    }
 
     // Create unique 12-digit account number for FD starting with 9090
     let fdAccountNumber = '9090';

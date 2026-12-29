@@ -2,6 +2,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
+const { isEmail, isPhone, passwordProblem } = require('../utils/validate');
+const { safeClientUrl } = require('../config/clientUrl');
 
 // POST /api/auth/login
 exports.login = async (req, res) => {
@@ -80,10 +82,17 @@ exports.signup = async (req, res) => {
       });
     }
 
-    if (password.length < 6) {
+    if (!isEmail(email)) {
       return res.status(400).json({
         success: false,
-        message: 'Password must be at least 6 characters.',
+        message: 'Please enter a valid email address, like you@example.com.',
+      });
+    }
+
+    if (phone && !isPhone(phone)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Phone number must be 10 digits.',
       });
     }
 
@@ -92,6 +101,11 @@ exports.signup = async (req, res) => {
         success: false,
         message: 'Passwords do not match.',
       });
+    }
+
+    const problem = await passwordProblem(password);
+    if (problem) {
+      return res.status(400).json({ success: false, message: problem });
     }
 
     // Check if email already exists
@@ -196,18 +210,16 @@ exports.changePassword = async (req, res) => {
       });
     }
 
-    if (newPassword.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'New password must be at least 6 characters.',
-      });
-    }
-
     if (newPassword !== confirmNewPassword) {
       return res.status(400).json({
         success: false,
         message: 'New passwords do not match.',
       });
+    }
+
+    const problem = await passwordProblem(newPassword);
+    if (problem) {
+      return res.status(400).json({ success: false, message: problem });
     }
 
     const user = await User.findById(req.user._id);
@@ -265,7 +277,7 @@ exports.googleCallback = (req, res, next) => {
   const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
   const host = req.get('host');
   const dynamicCallbackUrl = `${protocol}://${host}/api/auth/google/callback`;
-  const clientUrl = req.query.state || process.env.CLIENT_URL || 'http://localhost:5173';
+  const clientUrl = safeClientUrl(req.query.state);
 
   passport.authenticate('google', {
     session: false,

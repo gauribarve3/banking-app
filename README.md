@@ -50,7 +50,7 @@ Unlike standard dashboard-only banking demos, VaultBank implements active, secur
 * **Backend**: Node.js, Express, Passport.js (Google OAuth 2.0), JSON Web Tokens (JWT), Node-cron, Nodemailer
 * **Database**: MongoDB & Mongoose (Object-Document Mapper)
 * **WebSockets**: Socket.io (Bi-directional real-time chat)
-* **DevOps**: Vercel (Frontend), Render (Backend), GitHub Actions CI/CD
+* **DevOps**: Vercel (Frontend), Render (Backend), GitHub Actions (tests and build on every push)
 
 ---
 
@@ -169,7 +169,7 @@ npm run dev
 ### Server (`server/.env`)
 ```env
 PORT=5000
-MONGODB_URI=mongodb://localhost:27017/vaultbank
+MONGO_URI=mongodb://localhost:27017/vaultbank
 JWT_SECRET=your_jwt_signing_key_here
 CLIENT_URL=http://localhost:5173
 

@@ -170,7 +170,9 @@ export default function CustomerDashboard() {
     // 3. Negative Transaction actions (rejections within 24 hours)
     if (txs && txs.length > 0) {
       txs.forEach(tx => {
-        if (tx.status === 'rejected' && tx.updatedAt) {
+        // Only the person who asked for it is told it was rejected
+        const isMine = tx.type === 'deposit' || tx.senderUserId?._id === user?._id;
+        if (tx.status === 'rejected' && isMine && tx.updatedAt) {
           const hoursAgo = (now - new Date(tx.updatedAt)) / (1000 * 60 * 60);
           if (hoursAgo >= 0 && hoursAgo <= 24) {
             const isDeposit = tx.type === 'deposit';

@@ -28,9 +28,9 @@ const getTransporter = () => {
  * Falls back to console logging if SMTP is not configured.
  */
 const sendTransactionEmail = async (recipientEmail, details) => {
-  const { type, amount, description, counterpartyName, status, accountNumber } = details;
+  const { type, amount, description, counterpartyName, status, accountNumber, rejectionReason } = details;
 
-  const subject = type === 'credit'
+  const subject = details.subject ? `VaultBank: ${details.subject}` : type === 'credit'
     ? `₹${amount.toLocaleString('en-IN')} Credited to your VaultBank Account`
     : `₹${amount.toLocaleString('en-IN')} Debited from your VaultBank Account`;
 
@@ -42,7 +42,7 @@ const sendTransactionEmail = async (recipientEmail, details) => {
       </div>
       <div style="background: white; padding: 24px; border: 1px solid #E8ECF1; border-top: none; border-radius: 0 0 12px 12px;">
         <div style="background: ${type === 'credit' ? '#ECFDF5' : '#FEF2F2'}; padding: 16px; border-radius: 8px; text-align: center; margin-bottom: 20px;">
-          <p style="margin: 0; font-size: 14px; color: #6B7280;">${type === 'credit' ? 'Amount Credited' : 'Amount Debited'}</p>
+          <p style="margin: 0; font-size: 14px; color: #6B7280;">${status === 'rejected' ? 'Rejected, no money moved' : status === 'pending' ? 'Waiting for approval' : type === 'credit' ? 'Amount Credited' : 'Amount Debited'}</p>
           <h2 style="margin: 4px 0 0; color: ${type === 'credit' ? '#0D9668' : '#DC2626'}; font-size: 28px;">
             ${type === 'credit' ? '+' : '-'}₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </h2>
@@ -58,7 +58,7 @@ const sendTransactionEmail = async (recipientEmail, details) => {
           </tr>
           <tr>
             <td style="padding: 8px 0; color: #6B7280;">Description</td>
-            <td style="padding: 8px 0; text-align: right; font-weight: 600;">${description || 'Fund Transfer'}</td>
+            <td style="padding: 8px 0; text-align: right; font-weight: 600;">${rejectionReason || description || 'Fund Transfer'}</td>
           </tr>
           <tr>
             <td style="padding: 8px 0; color: #6B7280;">Status</td>

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import apiClient from '../api/client';
+import { EMAIL_PATTERN, EMAIL_HINT, PHONE_PATTERN, PHONE_HINT, PASSWORD_PATTERN, PASSWORD_HINT } from '../utils/validation';
 import './LoginPage.css';
 
 const roleHome = {
@@ -279,6 +280,8 @@ export default function LoginPage() {
                       placeholder="+91 9876543210"
                       value={signupData.phone}
                       onChange={(e) => updateSignupField('phone', e.target.value)}
+                      pattern={PHONE_PATTERN}
+                      title={PHONE_HINT}
                     />
                   </div>
                 </div>
@@ -291,6 +294,8 @@ export default function LoginPage() {
                     placeholder="you@example.com"
                     value={signupData.email}
                     onChange={(e) => updateSignupField('email', e.target.value)}
+                    pattern={EMAIL_PATTERN}
+                    title={EMAIL_HINT}
                     required
                   />
                 </div>
@@ -301,11 +306,14 @@ export default function LoginPage() {
                     <input
                       id="signup-pass"
                       type="password"
-                      placeholder="Min 6 characters"
+                      placeholder="Min 8 characters"
                       value={signupData.password}
                       onChange={(e) => updateSignupField('password', e.target.value)}
                       required
-                      minLength={6}
+                      pattern={PASSWORD_PATTERN}
+                      title={PASSWORD_HINT}
+                      aria-describedby="signup-pass-hint"
+                      autoComplete="new-password"
                     />
                   </div>
                   <div className="login-input-group">
@@ -317,9 +325,11 @@ export default function LoginPage() {
                       value={signupData.confirmPassword}
                       onChange={(e) => updateSignupField('confirmPassword', e.target.value)}
                       required
+                      autoComplete="new-password"
                     />
                   </div>
                 </div>
+                <small id="signup-pass-hint" style={{ color: 'var(--color-text-secondary)' }}>{PASSWORD_HINT}.</small>
               </div>
 
               <button type="submit" className="vault-btn login-btn login-btn--primary" disabled={isLoading}>

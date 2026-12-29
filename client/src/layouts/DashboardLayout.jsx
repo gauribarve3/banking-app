@@ -16,7 +16,6 @@ export default function DashboardLayout() {
   useEffect(() => {
     if (user?._id) {
       socket.connect();
-      socket.emit('join_room', `user:${user._id}`);
     }
     return () => {
       socket.disconnect();

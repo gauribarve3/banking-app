@@ -4,6 +4,7 @@ const passport = require('passport');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 require('dotenv').config();
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
 
 const connectDB = require('./config/db');
 const { startMandateCron } = require('./cron/mandateProcessor');
@@ -17,13 +18,20 @@ const mandateRoutes = require('./routes/mandate.routes');
 const auth = require('./middleware/auth');
 const User = require('./models/User');
 
+const allowOrigin = (origin, callback) => {
+  const allowed = ['http://localhost:5173', 'http://localhost:3000', process.env.CLIENT_URL];
+  if (!origin || allowed.includes(origin) || origin.endsWith('.vercel.app')) return callback(null, true);
+  callback(new Error('Not allowed by CORS'));
+};
+
 const app = express();
+app.set('trust proxy', 1); // Render sits in front of us; this makes req.ip the visitor
 const http = require('http');
 const server = http.createServer(app);
 const { Server } = require('socket.io');
 const io = new Server(server, {
   cors: {
-    origin: 'http://localhost:5173',
+    origin: allowOrigin,
     methods: ['GET', 'POST', 'PATCH'],
     credentials: true
   }
@@ -31,14 +39,19 @@ const io = new Server(server, {
 
 app.set('io', io);
 
-// Socket.io room joins
+// Socket.io: the room comes from the login token, so nobody can listen to another user
+io.use((socket, next) => {
+  try {
+    socket.userId = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET).userId;
+    next();
+  } catch {
+    next(new Error('Please log in again.'));
+  }
+});
+
 io.on('connection', (socket) => {
   console.log('Client connected:', socket.id);
-
-  socket.on('join_room', (roomName) => {
-    socket.join(roomName);
-    console.log(`Socket ${socket.id} joined room: ${roomName}`);
-  });
+  socket.join(`user:${socket.userId}`);
 
   socket.on('disconnect', () => {
     console.log('Client disconnected:', socket.id);
@@ -50,19 +63,7 @@ const { securityGuard } = require('./middleware/security');
 
 // Middleware
 app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin) return callback(null, true);
-    const allowed = [
-      'http://localhost:5173',
-      'http://localhost:3000',
-      process.env.CLIENT_URL
-    ].filter(Boolean);
-    if (allowed.includes(origin) || origin.endsWith('.vercel.app')) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
+  origin: allowOrigin,
   credentials: true
 }));
 app.use(express.json());
@@ -127,41 +128,14 @@ app.get('/api/users/resolve', auth, async (req, res) => {
   }
 });
 
-// Health check
-app.get('/api/health', async (req, res) => {
-  try {
-    const dbState = mongoose.connection.readyState;
-    const states = {
-      0: 'disconnected',
-      1: 'connected',
-      2: 'connecting',
-      3: 'disconnecting'
-    };
-
-    let userCount = 0;
-    let emails = [];
-    if (dbState === 1) {
-      userCount = await User.countDocuments({});
-      const users = await User.find({}).select('email role');
-      emails = users.map(u => `${u.email} (${u.role})`);
-    }
-
-    res.json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      database: {
-        state: states[dbState] || 'unknown',
-        userCount,
-        accounts: emails
-      }
-    });
-  } catch (err) {
-    res.json({
-      status: 'error',
-      message: err.message,
-      timestamp: new Date().toISOString()
-    });
-  }
+// Health check (public, so it must not reveal anything about users)
+app.get('/api/health', (req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  res.json({
+    status: connected ? 'ok' : 'error',
+    timestamp: new Date().toISOString(),
+    database: connected ? 'connected' : 'disconnected',
+  });
 });
 
 // Global error handler
@@ -186,4 +160,6 @@ const startServer = async () => {
   });
 };
 
-startServer();
+if (require.main === module) startServer();
+
+module.exports = { app, server };

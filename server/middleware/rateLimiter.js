@@ -21,7 +21,18 @@ setInterval(() => {
   cleanupAttempts(generalAttempts, WINDOW_MS);
 }, 60 * 1000); // every minute
 
+// At most 10 tries per visitor and email in 15 minutes
 exports.authRateLimiter = (req, res, next) => {
+  const key = `${req.ip}|${String(req.body?.email).toLowerCase()}`;
+  const now = Date.now();
+  const recent = (authAttempts.get(key) || []).filter((ts) => now - ts < 15 * 60 * 1000);
+  if (recent.length >= 10) {
+    return res.status(429).json({
+      success: false,
+      message: 'Too many attempts. Please try again in 15 minutes.',
+    });
+  }
+  authAttempts.set(key, [...recent, now]);
   next();
 };
 

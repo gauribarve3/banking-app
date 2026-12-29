@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import apiClient from '../api/client';
+import { socket } from '../api/socket';
 import './ChatBubble.css';
 
 export default function ChatBubble() {
@@ -11,11 +12,6 @@ export default function ChatBubble() {
   const [loading, setLoading] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const messagesEndRef = useRef(null);
-
-  // Only display for customer role
-  if (!user || user.role !== 'customer') {
-    return null;
-  }
 
   const fetchMessages = async () => {
     try {
@@ -35,9 +31,13 @@ export default function ChatBubble() {
   useEffect(() => {
     if (user && user.role === 'customer') {
       fetchMessages();
-      // Poll every 10 seconds for real-time manager updates
-      const interval = setInterval(fetchMessages, 10000);
-      return () => clearInterval(interval);
+      // Replies arrive live; the slow poll only covers a dropped connection
+      socket.on('message:received', fetchMessages);
+      const interval = setInterval(fetchMessages, 60000);
+      return () => {
+        socket.off('message:received', fetchMessages);
+        clearInterval(interval);
+      };
     }
   }, [user]);
 
@@ -69,6 +69,9 @@ export default function ChatBubble() {
       setLoading(false);
     }
   };
+
+  // Only customers have a chat bubble
+  if (user?.role !== 'customer') return null;
 
   return (
     <div className={`chat-bubble-container ${isOpen ? 'active' : ''}`}>
