@@ -12,7 +12,7 @@ export default function DepositPage() {
   const [selectedAccNum, setSelectedAccNum] = useState('');
   const [amount, setAmount] = useState('');
   const [depositDate, setDepositDate] = useState(new Date().toISOString().split('T')[0]);
-  const [depositLocation, setDepositLocation] = useState('Main Mumbai Branch');
+  const [depositLocation, setDepositLocation] = useState('Mumbai Central');
   const [sourceOfFunds, setSourceOfFunds] = useState('Cash Holdings');
   
   const [errors, setErrors] = useState({});

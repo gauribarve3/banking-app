@@ -1,6 +1,8 @@
 const User = require('../models/User');
-const { isPhone } = require('../utils/validate');
-const { debit, canPay, isLockedFD } = require('../utils/balance');
+const { isPhone, toAmount } = require('../utils/validate');
+const { newInterest, round2 } = require('../utils/card');
+const { dayRange } = require('../utils/dates');
+const { debit, canPay, isLockedFD, reserveDailyLimit, releaseDailyLimit } = require('../utils/balance');
 const Transaction = require('../models/Transaction');
 const Message = require('../models/Message');
 const DataConsent = require('../models/DataConsent');
@@ -23,18 +25,19 @@ exports.getAccounts = async (req, res) => {
     let creditCard = user.creditCard ? user.creditCard.toObject() : null;
     const totalBalance = user.accounts.reduce((sum, acc) => sum + acc.balance, 0);
 
-    if (creditCard && creditCard.status === 'active' && creditCard.outstandingAmount > 0) {
-      const now = new Date();
-      const due = new Date(creditCard.dueDate);
-      if (now > due) {
-        const diffTime = Math.abs(now - due);
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        const monthlyRate = 0.02;
-        const calculatedInterest = Math.round(creditCard.outstandingAmount * monthlyRate * (diffDays / 30) * 100) / 100;
-        creditCard.interestAccrued = calculatedInterest;
-        
-        user.creditCard.interestAccrued = calculatedInterest;
-        await user.save();
+    if (creditCard && creditCard.status === 'active') {
+      const interest = newInterest(creditCard);
+      if (interest) {
+        // Only if the card did not change since we read it; otherwise the next visit adds it
+        const { modifiedCount } = await User.updateOne(
+          {
+            _id: user._id,
+            'creditCard.outstandingAmount': creditCard.outstandingAmount,
+            'creditCard.interestUpdatedAt': creditCard.interestUpdatedAt ?? null,
+          },
+          { $set: { 'creditCard.interestAccrued': interest.interestAccrued, 'creditCard.interestUpdatedAt': interest.interestUpdatedAt } }
+        );
+        if (modifiedCount === 1) Object.assign(creditCard, interest);
       }
     } else if (!creditCard || creditCard.status === 'none') {
       if (totalBalance >= 50000) {
@@ -68,15 +71,7 @@ exports.getTransactions = async (req, res) => {
     };
 
     if (startDate || endDate) {
-      query.createdAt = {};
-      if (startDate) {
-        query.createdAt.$gte = new Date(startDate);
-      }
-      if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        query.createdAt.$lte = end;
-      }
+      query.createdAt = dayRange(startDate, endDate);
     }
 
     let queryBuilder = Transaction.find(query).sort({ createdAt: -1 });
@@ -160,8 +155,8 @@ exports.initiateTransfer = async (req, res) => {
       });
     }
 
-    const transferAmount = parseFloat(amount);
-    if (isNaN(transferAmount) || transferAmount <= 0) {
+    const transferAmount = toAmount(amount);
+    if (!transferAmount) {
       return res.status(400).json({
         success: false,
         message: 'Amount must be a positive number.',
@@ -233,11 +228,18 @@ exports.initiateTransfer = async (req, res) => {
       });
     }
 
-    // Determine if this needs approval
-    const needsApproval = transferAmount > LARGE_TRANSFER_THRESHOLD;
+    if (receiverAccount.accountType === 'FD') {
+      return res.status(400).json({ success: false, message: 'Money cannot be sent to a fixed deposit account.' });
+    }
+
+    // One large transfer needs approval, and so do smaller ones to other people once they add up to more in a day
+    const toSelf = receiver._id.equals(sender._id);
+    const needsApproval = transferAmount > LARGE_TRANSFER_THRESHOLD
+      || (!toSelf && !(await reserveDailyLimit(sender._id, transferAmount)));
     const status = needsApproval ? 'pending' : 'completed';
 
     if (!needsApproval && !(await debit(sender._id, fromAccountNum, transferAmount))) {
+      if (!toSelf) await releaseDailyLimit(sender._id, transferAmount);
       return res.status(400).json({ success: false, message: 'Insufficient funds.' });
     }
 
@@ -302,7 +304,7 @@ exports.initiateTransfer = async (req, res) => {
     res.status(201).json({
       success: true,
       message: needsApproval
-        ? 'Transfer submitted for approval (amount exceeds ₹10,000).'
+        ? 'Transfer submitted for approval. Sending more than ₹10,000 in a day needs your branch manager.'
         : 'Transfer completed successfully.',
       transaction: populatedTx,
     });
@@ -316,10 +318,10 @@ exports.initiateTransfer = async (req, res) => {
 exports.createFD = async (req, res) => {
   try {
     const { sourceAccountNumber, amount, tenureMonths } = req.body;
-    const fdAmount = parseFloat(amount);
+    const fdAmount = toAmount(amount);
     const months = parseInt(tenureMonths);
 
-    if (isNaN(fdAmount) || fdAmount <= 0) {
+    if (!fdAmount) {
       return res.status(400).json({ success: false, message: 'FD amount must be a positive number.' });
     }
     if (isNaN(months) || ![12, 36, 60].includes(months)) {
@@ -468,8 +470,8 @@ exports.requestDeposit = async (req, res) => {
       return res.status(400).json({ success: false, message: 'All deposit details are required.' });
     }
 
-    const depositAmount = parseFloat(amount);
-    if (isNaN(depositAmount) || depositAmount <= 0) {
+    const depositAmount = toAmount(amount);
+    if (!depositAmount) {
       return res.status(400).json({ success: false, message: 'Deposit amount must be a positive number.' });
     }
 
@@ -477,6 +479,9 @@ exports.requestDeposit = async (req, res) => {
     const selectedAccount = user.accounts.find(a => a.accountNumber === accountNum);
     if (!selectedAccount) {
       return res.status(404).json({ success: false, message: 'Selected account not found.' });
+    }
+    if (selectedAccount.accountType === 'FD') {
+      return res.status(400).json({ success: false, message: 'Money cannot be added to a fixed deposit account.' });
     }
     if (selectedAccount.isFrozen) {
       return res.status(400).json({ success: false, message: 'Selected account is frozen.' });
@@ -540,8 +545,8 @@ exports.spendCreditCard = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Amount and merchant name are required.' });
     }
 
-    const spendAmount = parseFloat(amount);
-    if (isNaN(spendAmount) || spendAmount <= 0) {
+    const spendAmount = toAmount(amount);
+    if (!spendAmount) {
       return res.status(400).json({ success: false, message: 'Amount must be a positive number.' });
     }
 
@@ -557,18 +562,24 @@ exports.spendCreditCard = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Transaction declined: Limit exceeded.' });
     }
 
-    user.creditCard.outstandingAmount += spendAmount;
-    user.creditCard.availableLimit -= spendAmount;
-
     // Set due date on first spend of a new billing cycle (45-day grace)
-    if (!user.creditCard.dueDate || user.creditCard.outstandingAmount === spendAmount) {
+    const billing = {};
+    if (!user.creditCard.dueDate || user.creditCard.outstandingAmount === 0) {
       const newDue = new Date();
       newDue.setDate(newDue.getDate() + 45);
-      user.creditCard.dueDate = newDue;
-      user.creditCard.lastBillingDate = new Date();
+      billing['creditCard.dueDate'] = newDue;
+      billing['creditCard.lastBillingDate'] = new Date();
     }
 
-    await user.save();
+    // Check the limit and use it in one step, so two purchases at once cannot pass it
+    const charged = await User.findOneAndUpdate(
+      { _id: user._id, 'creditCard.status': 'active', 'creditCard.availableLimit': { $gte: spendAmount } },
+      { $inc: { 'creditCard.outstandingAmount': spendAmount, 'creditCard.availableLimit': -spendAmount }, $set: billing },
+      { new: true }
+    );
+    if (!charged) {
+      return res.status(400).json({ success: false, message: 'Transaction declined: Limit exceeded.' });
+    }
 
     // Log card spend transaction
     await Transaction.create({
@@ -583,7 +594,7 @@ exports.spendCreditCard = async (req, res) => {
     res.json({
       success: true,
       message: `Transaction of ₹${spendAmount.toLocaleString('en-IN')} approved at ${merchant}.`,
-      creditCard: user.creditCard
+      creditCard: charged.creditCard
     });
   } catch (error) {
     console.error('Spend credit card error:', error);
@@ -599,8 +610,8 @@ exports.repayCreditCard = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Amount and source account are required.' });
     }
 
-    const payAmount = parseFloat(amount);
-    if (isNaN(payAmount) || payAmount <= 0) {
+    const payAmount = toAmount(amount);
+    if (!payAmount) {
       return res.status(400).json({ success: false, message: 'Repayment amount must be a positive number.' });
     }
 
@@ -612,7 +623,7 @@ exports.repayCreditCard = async (req, res) => {
       return res.status(400).json({ success: false, message: 'You do not have an active credit card.' });
     }
 
-    const outstandingDues = user.creditCard.outstandingAmount + (user.creditCard.interestAccrued || 0);
+    const outstandingDues = round2(user.creditCard.outstandingAmount + (user.creditCard.interestAccrued || 0));
 
     if (payAmount > outstandingDues) {
       return res.status(400).json({ success: false, message: `Repayment amount exceeds outstanding dues (Max: ₹${outstandingDues}).` });
@@ -633,6 +644,7 @@ exports.repayCreditCard = async (req, res) => {
     }
 
     const outstandingBefore = user.creditCard.outstandingAmount;
+    const interestBefore = user.creditCard.interestAccrued;
     const now = new Date();
     const isLate = now > new Date(user.creditCard.dueDate);
     let cibilChange = isLate ? -35 : 15;
@@ -642,10 +654,10 @@ exports.repayCreditCard = async (req, res) => {
     if (payAmount >= user.creditCard.interestAccrued) {
       const remainingPay = payAmount - user.creditCard.interestAccrued;
       user.creditCard.interestAccrued = 0;
-      user.creditCard.outstandingAmount -= remainingPay;
-      user.creditCard.availableLimit = Math.min(user.creditCard.cardLimit, user.creditCard.availableLimit + remainingPay);
+      user.creditCard.outstandingAmount = round2(user.creditCard.outstandingAmount - remainingPay);
+      user.creditCard.availableLimit = Math.min(user.creditCard.cardLimit, round2(user.creditCard.availableLimit + remainingPay));
     } else {
-      user.creditCard.interestAccrued -= payAmount;
+      user.creditCard.interestAccrued = round2(user.creditCard.interestAccrued - payAmount);
     }
 
     user.creditCard.cibilScore = newCibil;
@@ -662,6 +674,7 @@ exports.repayCreditCard = async (req, res) => {
         _id: user._id,
         'creditCard.status': 'active',
         'creditCard.outstandingAmount': outstandingBefore,
+        'creditCard.interestAccrued': interestBefore || { $in: [0, null] },
         accounts: canPay(sourceAccountNum, payAmount),
       },
       { $inc: { 'accounts.$.balance': -payAmount }, $set: { creditCard: user.creditCard.toObject() } },
@@ -737,30 +750,16 @@ exports.getMessages = async (req, res) => {
   }
 };
 
-const categorize = (tx) => {
-  const desc = (tx.description || '').toLowerCase();
-  
-  if (desc.includes('food') || desc.includes('restaurant') || desc.includes('swiggy') || desc.includes('zomato') || desc.includes('eats')) {
-    return 'Food';
-  }
-  if (desc.includes('utility') || desc.includes('bill') || desc.includes('power') || desc.includes('electricity') || desc.includes('water') || desc.includes('recharge')) {
-    return 'Utilities';
-  }
-  if (desc.includes('sub') || desc.includes('netflix') || desc.includes('spotify') || desc.includes('prime') || desc.includes('youtube')) {
-    return 'Subscriptions';
-  }
-  if (desc.includes('rent') || desc.includes('house') || desc.includes('flat') || desc.includes('pg')) {
-    return 'Rent';
-  }
-  if (desc.includes('movie') || desc.includes('pvr') || desc.includes('bookmyshow') || desc.includes('entertainment') || desc.includes('game') || desc.includes('play')) {
-    return 'Entertainment';
-  }
-  if (desc.includes('sip') || desc.includes('mutual fund') || desc.includes('stock') || desc.includes('invest') || desc.includes('groww') || desc.includes('zerodha') || desc.includes('fixed deposit') || desc.includes('fd')) {
-    return 'Investments';
-  }
-  
-  return 'Transfers';
-};
+// Matched at the start of a word, so 'Current' does not count as rent
+const CATEGORIES = [
+  ['Food', /\b(food|restaurant|swiggy|zomato|eats)/i],
+  ['Utilities', /\b(utility|bill|power|electricity|water|recharge)/i],
+  ['Subscriptions', /\b(subscription|netflix|spotify|prime|youtube)/i],
+  ['Rent', /\b(rent|house|flat|pg)\b/i],
+  ['Entertainment', /\b(movie|pvr|bookmyshow|entertainment|game|play)/i],
+  ['Investments', /\b(sip|mutual fund|stock|invest|groww|zerodha|fixed deposit|fd)/i],
+];
+const categorize = (tx) => CATEGORIES.find(([, words]) => words.test(tx.description || ''))?.[0] || 'Transfers';
 
 // GET /api/customer/transactions/summary
 exports.getTransactionSummary = async (req, res) => {
@@ -772,10 +771,7 @@ exports.getTransactionSummary = async (req, res) => {
     const endDate = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 1);
 
     const txs = await Transaction.find({
-      $or: [
-        { senderUserId: req.user._id },
-        { receiverUserId: req.user._id }
-      ],
+      senderUserId: req.user._id, // spending only, not money received
       status: 'completed',
       createdAt: { $gte: startDate, $lt: endDate }
     }).sort({ createdAt: 1 });
@@ -852,7 +848,7 @@ exports.respondToConsent = async (req, res) => {
     }
 
     await consent.save();
-    res.json({ success: true, message: `Consent successfully ${action}ed.`, consent });
+    res.json({ success: true, message: `Consent ${consent.status}.`, consent });
   } catch (error) {
     console.error('Respond to consent error:', error);
     res.status(500).json({ success: false, message: 'Server error.' });

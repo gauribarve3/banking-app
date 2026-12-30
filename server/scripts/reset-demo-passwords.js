@@ -14,7 +14,7 @@ const demo = ['admin@vaultbank.com', 'james@vaultbank.com', 'maria@vaultbank.com
   const password = crypto.randomBytes(12).toString('base64url');
   const result = await User.updateMany(
     { email: { $in: demo } },
-    { password: await bcrypt.hash(password, 10) }
+    { $set: { password: await bcrypt.hash(password, 10) }, $inc: { tokenVersion: 1 } }
   );
   console.log(`Updated ${result.modifiedCount} demo accounts. New password: ${password}`);
   await mongoose.disconnect();

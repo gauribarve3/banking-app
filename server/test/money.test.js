@@ -6,7 +6,7 @@ const User = require('../models/User');
 const { debit } = require('../utils/balance');
 const DataConsent = require('../models/DataConsent');
 const Transaction = require('../models/Transaction');
-const { requestLimitIncreaseConsent, repayCreditCard } = require('../controllers/customer.controller');
+const { requestLimitIncreaseConsent, repayCreditCard, initiateTransfer } = require('../controllers/customer.controller');
 const { unfreezeCreditCard } = require('../controllers/employee.controller');
 
 test('ten payments at once cannot overspend', { skip: !process.env.TEST_MONGO_URI }, async () => {
@@ -105,6 +105,40 @@ test('frozen accounts and locked fixed deposits cannot pay', { skip: !process.en
   } finally {
     await User.collection.deleteOne({ _id });
     await Transaction.deleteMany({ senderUserId: _id });
+    await mongoose.disconnect();
+  }
+});
+
+test('small transfers wait for approval once they pass ₹10,000 in a day', { skip: !process.env.TEST_MONGO_URI }, async () => {
+  await mongoose.connect(process.env.TEST_MONGO_URI);
+  const [from, to] = [new mongoose.Types.ObjectId(), new mongoose.Types.ObjectId()];
+  const person = (_id, accounts) => ({ _id, firstName: 'Test', lastName: 'Person', email: `${_id}@test.local`, role: 'customer', accounts });
+  const send = async (fromAccountNum, toAccountNum, amount) => {
+    let status;
+    const res = { status: () => res, json: (data) => { status = data.transaction?.status || data.message; } };
+    await initiateTransfer({ user: { _id: from }, body: { fromAccountNum, toAccountNum, amount } }, res);
+    return status;
+  };
+  try {
+    await User.collection.insertMany([
+      person(from, [{ accountNumber: 'S1', accountType: 'Savings', balance: 50000 }, { accountNumber: 'S2', accountType: 'Current', balance: 0 }]),
+      person(to, [{ accountNumber: 'R1', accountType: 'Savings', balance: 0 }]),
+    ]);
+    const together = await Promise.all(Array.from({ length: 5 }, () => send('S1', 'R1', 4000)));
+    assert.deepStrictEqual(together.sort(), ['completed', 'completed', 'pending', 'pending', 'pending']);
+    assert.strictEqual(await send('S1', 'R1', 2000), 'completed'); // exactly ₹10,000 today
+    assert.strictEqual(await send('S1', 'R1', 1), 'pending');
+    assert.strictEqual(await send('S1', 'S2', 5000), 'completed'); // moving your own money is not counted
+
+    // Yesterday's total does not count today, and a payment that fails gives its share back
+    await User.collection.updateOne({ _id: from }, { $set: { 'transferAllowance.day': '2000-01-01' } });
+    const raced = await Promise.all([send('S2', 'R1', 4500), send('S2', 'R1', 4500)]);
+    assert.deepStrictEqual(raced.sort(), ['Insufficient funds.', 'completed']);
+    assert.strictEqual(await send('S1', 'R1', 5500), 'completed');
+    assert.strictEqual((await User.collection.findOne({ _id: to })).accounts[0].balance, 20000);
+  } finally {
+    await User.collection.deleteMany({ _id: { $in: [from, to] } });
+    await Transaction.deleteMany({ senderUserId: from });
     await mongoose.disconnect();
   }
 });

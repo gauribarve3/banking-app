@@ -87,7 +87,6 @@ export default function MandatesPage() {
 
   const activeMandates = mandates.filter(m => m.status === 'active');
   const pausedMandates = mandates.filter(m => m.status === 'paused');
-  const cancelledMandates = mandates.filter(m => m.status === 'cancelled');
   const totalMonthly = activeMandates.reduce((sum, m) => sum + m.amount, 0);
 
   if (loading) {

@@ -42,7 +42,7 @@ exports.generalRateLimiter = (req, res, next) => {
     return next();
   }
 
-  const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+  const ip = req.ip;
   const now = Date.now();
   const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
   const MAX_ATTEMPTS = 300; // General endpoint limit

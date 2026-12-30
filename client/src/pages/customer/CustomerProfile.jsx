@@ -10,7 +10,7 @@ import { PASSWORD_PATTERN, PASSWORD_HINT } from '../../utils/validation';
 import './CustomerProfile.css';
 
 export default function CustomerProfile() {
-  const { user, refreshUser } = useAuth();
+  const { refreshUser, loginWithToken } = useAuth();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -81,8 +81,8 @@ export default function CustomerProfile() {
     setSaving(true);
     setMessage({ type: '', text: '' });
     try {
-      const res = await apiClient.patch('/customer/profile', editData);
-      setProfile(res.data.profile);
+      await apiClient.patch('/customer/profile', editData);
+      await fetchProfile();
       setEditing(false);
       setMessage({ type: 'success', text: 'Profile updated successfully!' });
       refreshUser();
@@ -99,6 +99,7 @@ export default function CustomerProfile() {
     setPasswordMsg({ type: '', text: '' });
     try {
       const res = await apiClient.patch('/auth/change-password', passwordData);
+      await loginWithToken(res.data.token); // the old login just stopped working
       setPasswordMsg({ type: 'success', text: res.data.message });
       setPasswordData({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
       setTimeout(() => setShowPasswordModal(false), 1500);
@@ -123,7 +124,7 @@ export default function CustomerProfile() {
         <div className="page-header__actions">
           {editing ? (
             <>
-              <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
+              <Button variant="secondary" onClick={() => { setEditing(false); fetchProfile(); }}>Cancel</Button>
               <Button variant="primary" isLoading={saving} onClick={handleSave}>Save Changes</Button>
             </>
           ) : (
@@ -268,7 +269,7 @@ export default function CustomerProfile() {
 
       {/* Account Aggregator Data Consent History Log */}
       <Card style={{ marginTop: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--color-border)', paddingBottom: '12px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--color-border)', paddingBottom: '12px' }}>
           <div>
             <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '700' }}>RBI Account Aggregator - Data Consent History</h3>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--color-text-secondary)' }}>

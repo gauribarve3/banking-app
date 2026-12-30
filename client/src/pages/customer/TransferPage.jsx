@@ -37,7 +37,7 @@ export default function TransferPage() {
     setVpaError('');
     setResolvedName('');
     try {
-      const res = await apiClient.get(`/users/resolve?vpa=${toVpa.trim().toLowerCase()}`);
+      const res = await apiClient.get(`/users/resolve?vpa=${encodeURIComponent(toVpa.trim().toLowerCase())}`);
       if (res.data.success) {
         setResolvedName(res.data.name);
         setToAccount(res.data.accountNumber);
@@ -50,20 +50,30 @@ export default function TransferPage() {
     }
   };
 
+  const fetchAccounts = async () => {
+    try {
+      const res = await apiClient.get('/customer/accounts');
+      setAccounts(res.data.accounts);
+      const usable = res.data.accounts.find((a) => !a.isFrozen && !isLockedFD(a)) || res.data.accounts[0];
+      setFromAccount((current) => current || usable?.accountNumber || '');
+    } catch (err) {
+      console.error('Fetch accounts error:', err);
+    }
+  };
+
   useEffect(() => {
-    const fetchAccounts = async () => {
-      try {
-        const res = await apiClient.get('/customer/accounts');
-        setAccounts(res.data.accounts);
-        if (res.data.accounts.length > 0) {
-          setFromAccount(res.data.accounts[0].accountNumber);
-        }
-      } catch (err) {
-        console.error('Fetch accounts error:', err);
-      }
-    };
     fetchAccounts();
   }, []);
+
+  const showResult = (data) => {
+    setResult(data);
+    setToAccount('');
+    setToVpa('');
+    setResolvedName('');
+    setAmount('');
+    setDescription('');
+    fetchAccounts(); // show the new balance
+  };
 
   const validate = () => {
     const errs = {};
@@ -115,12 +125,7 @@ export default function TransferPage() {
         setFraudWarnings(res.data.warnings);
         setPendingTransferData(transferData);
       } else {
-        setResult(res.data);
-        setToAccount('');
-        setToVpa('');
-        setResolvedName('');
-        setAmount('');
-        setDescription('');
+        showResult(res.data);
       }
     } catch (err) {
       setErrors({ server: err.response?.data?.message || 'Transfer failed.' });
@@ -138,12 +143,7 @@ export default function TransferPage() {
         fraudAcknowledged: true,
         acknowledgementText: 'I UNDERSTAND',
       });
-      setResult(res.data);
-      setToAccount('');
-      setToVpa('');
-      setResolvedName('');
-      setAmount('');
-      setDescription('');
+      showResult(res.data);
     } catch (err) {
       setErrors({ server: err.response?.data?.message || 'Transfer failed.' });
     } finally {
@@ -203,6 +203,7 @@ export default function TransferPage() {
                 onClick={() => {
                   setTransferType('vpa');
                   setToAccount('');
+                  setResolvedName('');
                   setErrors({});
                 }}
               >
@@ -214,6 +215,7 @@ export default function TransferPage() {
                 onClick={() => {
                   setTransferType('account');
                   setToAccount('');
+                  setResolvedName('');
                   setErrors({});
                 }}
               >
@@ -301,7 +303,7 @@ export default function TransferPage() {
                   <path d="M8 1L1 14h14L8 1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
                   <path d="M8 6v3M8 11.5v.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
                 </svg>
-                Transfers over ₹10,000 require branch manager approval.
+                Sending more than ₹10,000 in a day needs your branch manager's approval.
               </div>
             )}
 

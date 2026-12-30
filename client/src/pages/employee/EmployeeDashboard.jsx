@@ -62,6 +62,9 @@ export default function EmployeeDashboard() {
     sum + c.accounts.filter(a => a.accountType === 'FD').reduce((s, a) => s + a.balance, 0), 0
   );
 
+  const balanceOf = (c) => c.accounts.reduce((s, a) => s + a.balance, 0);
+  const topCustomers = [...customers].sort((a, b) => balanceOf(b) - balanceOf(a)).slice(0, 8);
+
   // Filter customers to display
   const displayedCustomers = filterFrozen
     ? customers.filter(c => c.accounts.some(a => a.isFrozen))
@@ -157,10 +160,10 @@ export default function EmployeeDashboard() {
           <div className="chart-card__canvas">
             <Bar
               data={{
-                labels: customers.slice(0, 8).map(c => `${c.firstName} ${c.lastName?.[0]}.`),
+                labels: topCustomers.map(c => `${c.firstName} ${c.lastName?.[0]}.`),
                 datasets: [{
                   label: 'Total Balance',
-                  data: customers.slice(0, 8).map(c => c.accounts.reduce((s, a) => s + a.balance, 0)),
+                  data: topCustomers.map(balanceOf),
                   backgroundColor: 'rgba(13, 150, 104, 0.7)',
                   borderRadius: 6,
                   barPercentage: 0.6,

@@ -5,6 +5,19 @@ const User = require('../models/User');
 const { isEmail, isPhone, passwordProblem } = require('../utils/validate');
 const { safeClientUrl } = require('../config/clientUrl');
 
+const issueToken = (user) => jwt.sign(
+  { userId: user._id, role: user.role, version: user.tokenVersion || 0 },
+  process.env.JWT_SECRET,
+  { expiresIn: '24h' }
+);
+
+// Saves the user and ends every earlier login, including open live-update connections
+const saveAndEndOldLogins = async (user, req) => {
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  await user.save();
+  req.app.get('io').in(`user:${user._id}`).disconnectSockets(true);
+};
+
 // POST /api/auth/login
 exports.login = async (req, res) => {
   try {
@@ -17,7 +30,7 @@ exports.login = async (req, res) => {
       });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ email: String(email).toLowerCase() });
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -48,11 +61,7 @@ exports.login = async (req, res) => {
       });
     }
 
-    const token = jwt.sign(
-      { userId: user._id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const token = issueToken(user);
 
     // Strip password from response
     const userObj = user.toJSON();
@@ -156,11 +165,7 @@ exports.signup = async (req, res) => {
     });
 
     // Generate JWT
-    const token = jwt.sign(
-      { userId: newUser._id, role: newUser.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const token = issueToken(newUser);
 
     const userObj = newUser.toJSON();
     delete userObj.password;
@@ -236,7 +241,8 @@ exports.changePassword = async (req, res) => {
 
     const isMatch = await bcrypt.compare(currentPassword, user.password);
     if (!isMatch) {
-      return res.status(401).json({
+      // Not 401: the page treats that as an expired login and signs the user out
+      return res.status(400).json({
         success: false,
         message: 'Current password is incorrect.',
       });
@@ -244,11 +250,12 @@ exports.changePassword = async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     user.password = await bcrypt.hash(newPassword, salt);
-    await user.save();
+    await saveAndEndOldLogins(user, req);
 
     res.json({
       success: true,
-      message: 'Password changed successfully.',
+      message: 'Password changed. Any other devices have been signed out.',
+      token: issueToken(user),
     });
   } catch (error) {
     console.error('Change password error:', error);
@@ -302,7 +309,7 @@ exports.googleCallback = (req, res, next) => {
           // so a password set by someone else must stop working.
           user.googleId = profile.id;
           user.password = undefined;
-          await user.save();
+          await saveAndEndOldLogins(user, req);
         } else {
           // Create new user from Google profile (Hardcoded 12-digit Indian account numbers)
           const generateIndianAccNum = () => {
@@ -338,11 +345,7 @@ exports.googleCallback = (req, res, next) => {
       }
 
       // Generate JWT
-      const token = jwt.sign(
-        { userId: user._id, role: user.role },
-        process.env.JWT_SECRET,
-        { expiresIn: '24h' }
-      );
+      const token = issueToken(user);
 
       // Redirect to frontend with token
       res.redirect(`${clientUrl}/auth/google/callback?token=${token}`);

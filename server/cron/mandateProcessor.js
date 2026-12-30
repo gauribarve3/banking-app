@@ -2,6 +2,7 @@ const cron = require('node-cron');
 const Mandate = require('../models/Mandate');
 const User = require('../models/User');
 const { debit } = require('../utils/balance');
+const { addMonths } = require('../utils/dates');
 const Transaction = require('../models/Transaction');
 const { sendMandateEmail, sendTransactionSMS } = require('../utils/notifications');
 
@@ -52,8 +53,18 @@ const processMandates = async () => {
           continue;
         }
 
+        // Move the date first, so two servers running at once (during a deploy) cannot both charge it
+        const dueDate = mandate.nextDeductionDate;
+        const nextDate = addMonths(dueDate, { monthly: 1, quarterly: 3, yearly: 12 }[mandate.frequency]);
+        const claimed = await Mandate.updateOne(
+          { _id: mandate._id, status: 'active', nextDeductionDate: dueDate },
+          { $set: { nextDeductionDate: nextDate } }
+        );
+        if (claimed.modifiedCount !== 1) continue;
+
         // Deduct amount
         if (!(await debit(user._id, mandate.customerAccountNum, mandate.amount))) {
+          await Mandate.updateOne({ _id: mandate._id }, { $set: { nextDeductionDate: dueDate } });
           console.log(`[CRON] Balance changed for mandate ${mandate._id}, skipping.`);
           continue;
         }
@@ -70,24 +81,10 @@ const processMandates = async () => {
           description: `Auto-debit: ${mandate.merchantName} (${mandate.category || 'mandate'})`,
         });
 
-        // Advance next deduction date
-        const nextDate = new Date(mandate.nextDeductionDate);
-        switch (mandate.frequency) {
-          case 'monthly':
-            nextDate.setMonth(nextDate.getMonth() + 1);
-            break;
-          case 'quarterly':
-            nextDate.setMonth(nextDate.getMonth() + 3);
-            break;
-          case 'yearly':
-            nextDate.setFullYear(nextDate.getFullYear() + 1);
-            break;
-        }
-
-        mandate.nextDeductionDate = nextDate;
-        mandate.lastDeductionDate = new Date();
-        mandate.totalDeducted = (mandate.totalDeducted || 0) + mandate.amount;
-        await mandate.save();
+        await Mandate.updateOne(
+          { _id: mandate._id },
+          { $set: { lastDeductionDate: new Date() }, $inc: { totalDeducted: mandate.amount } }
+        );
 
         // Send email notification
         const customerEmail = mandate.customerUserId?.email || user.email;

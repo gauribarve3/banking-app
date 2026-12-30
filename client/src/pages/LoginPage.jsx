@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState } from 'react';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import apiClient from '../api/client';
 import { EMAIL_PATTERN, EMAIL_HINT, PHONE_PATTERN, PHONE_HINT, PASSWORD_PATTERN, PASSWORD_HINT } from '../utils/validation';
@@ -13,7 +13,8 @@ const roleHome = {
 
 export default function LoginPage() {
   const [activeTab, setActiveTab] = useState('login');
-  const [error, setError] = useState('');
+  const [searchParams] = useSearchParams();
+  const [error, setError] = useState(searchParams.has('error') ? 'Google sign-in did not work. Please try again.' : '');
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
@@ -50,10 +51,11 @@ export default function LoginPage() {
     phone: '',
   });
 
-  useEffect(() => {
+  const changeTab = (tab) => {
+    setActiveTab(tab);
     setError('');
     setSuccess('');
-  }, [activeTab]);
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -136,13 +138,13 @@ export default function LoginPage() {
           <div className="login-tabs">
             <button
               className={`login-tab ${activeTab === 'login' ? 'login-tab--active' : ''}`}
-              onClick={() => setActiveTab('login')}
+              onClick={() => changeTab('login')}
             >
               Sign In
             </button>
             <button
               className={`login-tab ${activeTab === 'signup' ? 'login-tab--active' : ''}`}
-              onClick={() => setActiveTab('signup')}
+              onClick={() => changeTab('signup')}
             >
               Create Account
             </button>

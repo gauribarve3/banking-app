@@ -23,6 +23,12 @@ const seed = async () => {
     await mongoose.connect(process.env.MONGO_URI);
     console.log('Connected to MongoDB for seeding...');
 
+    // MONGO_URI may be the live database, so never wipe one that is in use by accident
+    if (!process.argv.includes('--wipe') && (await User.countDocuments()) > 0) {
+      console.error('This database already has users. To delete everything in it and start again: npm run seed -- --wipe');
+      process.exit(1);
+    }
+
     // Clear existing data
     await User.deleteMany({});
     await Transaction.deleteMany({});

@@ -134,7 +134,7 @@ export default function LandingPage() {
             border: '1px solid var(--vault-border)',
             userSelect: 'none'
           }}>
-            <span>Made By Gauri Barve</span>
+            <span className="landing-nav__credit">Made By Gauri Barve</span>
             <a href="https://www.linkedin.com/in/gauri-barve" target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', color: '#0077b5' }} title="LinkedIn Profile">
               <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/>
@@ -171,7 +171,7 @@ export default function LandingPage() {
       <section className="hero-section">
         <div className="hero-section__container">
           <div className="hero-section__content vault-appear" style={{ '--delay': '200ms' }}>
-            <div className="hero-badge">🏛️ RBI AUTHORIZED COMMERCIAL PLATFORM</div>
+            <div className="hero-badge">🏛️ DEMO PROJECT · NOT A REAL BANK</div>
             <h1 className="hero-title">The new standard for wealth precision.</h1>
             <p className="hero-desc">
               VaultBank integrates institutional-grade safety with lightning-fast Indian banking rails. Move funds, accumulate interest, and secure credit lines instantly.
@@ -196,16 +196,16 @@ export default function LandingPage() {
             {/* Quick Metrics */}
             <div className="hero-metrics">
               <div className="metric-item">
-                <span className="metric-num font-mono-data">₹500Cr+</span>
-                <span className="metric-lbl">Monthly Volume</span>
+                <span className="metric-num font-mono-data">₹10,000</span>
+                <span className="metric-lbl">Sent Daily Without Approval</span>
               </div>
               <div className="metric-item">
                 <span className="metric-num font-mono-data">7.1%</span>
                 <span className="metric-lbl">FD Interest</span>
               </div>
               <div className="metric-item">
-                <span className="metric-num font-mono-data">99.9%</span>
-                <span className="metric-lbl">Core Rails Uptime</span>
+                <span className="metric-num font-mono-data">45 days</span>
+                <span className="metric-lbl">Interest-Free on Cards</span>
               </div>
             </div>
           </div>
@@ -264,7 +264,7 @@ export default function LandingPage() {
           <div className="bento-card vault-card scroll-reveal" style={{ '--delay': '100ms' }}>
             <span className="bento-icon">🛡️</span>
             <h3>Dynamic Security Keys</h3>
-            <p>Every high-value transfer over ₹10,000 triggers immediate manager oversight and secure CIBIL verification. No unauthorized withdrawals, ever.</p>
+            <p>Sending more than ₹10,000 in a day waits for a branch manager, who sees the customer's usual spending before approving it.</p>
           </div>
           {/* Feature 2 */}
           <div className="bento-card vault-card scroll-reveal" style={{ '--delay': '200ms' }}>
@@ -276,7 +276,7 @@ export default function LandingPage() {
           <div className="bento-card vault-card scroll-reveal" style={{ '--delay': '300ms' }}>
             <span className="bento-icon">💳</span>
             <h3>45-Day Interest-Free Cards</h3>
-            <p>Elevate your CIBIL score automatically with our Premium Card. Enjoy 45 interest-free days and instant lock capability in the Credit Card Hub.</p>
+            <p>Elevate your CIBIL score automatically with our Premium Card. Enjoy up to 45 interest-free days and track everything in the Credit Card Hub.</p>
           </div>
         </div>
       </section>
@@ -351,7 +351,7 @@ export default function LandingPage() {
           <div className="security-text">
             <h2>Your safety is our absolute priority</h2>
             <p>
-              We operate under rigorous RBI guidelines. Our automated escrow locks credit lines whenever anomalous high-value transactions are flagged or rejected, ensuring maximum safety for savings and current deposits.
+              This demo follows ideas from real banking rules. It freezes the credit card whenever anomalous high-value transactions are flagged or rejected, ensuring maximum safety for savings and current deposits.
             </p>
             <button 
               type="button" 
@@ -367,7 +367,7 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="landing-footer">
         <div className="landing-footer__container" style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>
-          <p>© 2026 VaultBank Commercial Banking Division. Authorized by Reservve Bank of India.</p>
+          <p>© 2026 VaultBank, a student demo project by Gauri Barve. Not a real bank: no real money, and please don't enter real bank details.</p>
           <div style={{ display: 'flex', gap: '16px', fontSize: '13px', opacity: 0.8 }}>
             <a href="/privacy.txt" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>Privacy Policy</a>
             <a href="/terms.txt" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>Terms & Conditions</a>

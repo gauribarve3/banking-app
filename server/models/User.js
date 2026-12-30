@@ -60,6 +60,11 @@ const userSchema = new mongoose.Schema(
       minlength: 6,
       // Not required for Google OAuth users
     },
+    // Raised when the password changes, so logins from before it stop working
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
     role: {
       type: String,
       enum: ['customer', 'employee', 'admin'],
@@ -89,6 +94,11 @@ const userSchema = new mongoose.Schema(
 
     // Customer-specific: embedded accounts
     accounts: [accountSubSchema],
+    // Sent to other people today without a manager's approval (day in Indian time)
+    transferAllowance: {
+      day: { type: String },
+      used: { type: Number },
+    },
     assignedEmployeeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -116,6 +126,7 @@ const userSchema = new mongoose.Schema(
       availableLimit: { type: Number, default: 10000 },
       outstandingAmount: { type: Number, default: 0 },
       interestAccrued: { type: Number, default: 0 },
+      interestUpdatedAt: { type: Date },
       lastBillingDate: { type: Date },
       dueDate: { type: Date },
       cibilScore: { type: Number, default: 750 },
@@ -149,7 +160,7 @@ userSchema.index(
 );
 
 // Pre-save hook to generate a clean, unique customer VPA
-userSchema.pre('save', async function (next) {
+userSchema.pre('save', async function () {
   if (this.role === 'customer' && !this.vpa) {
     const baseVpa = `${this.firstName.toLowerCase()}.${this.lastName.toLowerCase()}`.replace(/[^a-z0-9.]/g, '');
     let candidate = `${baseVpa}@vaultbank`;
@@ -162,7 +173,6 @@ userSchema.pre('save', async function (next) {
     }
     this.vpa = candidate;
   }
-  next();
 });
 
 // Virtual: full name

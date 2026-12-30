@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../../api/client';
@@ -22,7 +22,6 @@ export default function CustomerDashboard() {
   const [transactions, setTransactions] = useState([]);
   const [poc, setPoc] = useState(null);
   const [creditCard, setCreditCard] = useState(null);
-  const [mandates, setMandates] = useState([]);
   const [warnings, setWarnings] = useState([]);
   const [summaryData, setSummaryData] = useState(null);
   const [consents, setConsents] = useState([]);
@@ -49,7 +48,6 @@ export default function CustomerDashboard() {
       setCreditCard(accRes.data.creditCard || null);
       setTransactions(txRes.data.transactions || []);
       const mands = mandateRes.data.mandates || [];
-      setMandates(mands);
       setSummaryData(summaryRes.data.monthlySummary || {});
       setConsents(consentRes.data.consents || []);
 
@@ -127,7 +125,7 @@ export default function CustomerDashboard() {
             type: 'danger',
             icon: '⏰',
             title: 'Credit Card Payment Due Soon',
-            desc: `Your outstanding card balance of ${formatCurrency(card.outstandingAmount)} is due in ${daysLeft === 0 ? 'today' : daysLeft === 1 ? '1 day' : daysLeft + ' days'} (${formatDate(card.dueDate)}). Pay now to prevent 2.5% daily compounding interest escalation.`,
+            desc: `Your outstanding card balance of ${formatCurrency(card.outstandingAmount)} is due in ${daysLeft === 0 ? 'today' : daysLeft === 1 ? '1 day' : daysLeft + ' days'} (${formatDate(card.dueDate)}). After that, interest of 2% a month is added.`,
             actionText: 'Repay Card',
             actionPath: '/customer/credit-card'
           });
@@ -309,7 +307,7 @@ export default function CustomerDashboard() {
             <span className="cc-banner__icon">🎉</span>
             <div>
               <h4 className="cc-banner__title">VaultBank Premium Credit Card Eligibility</h4>
-              <p className="cc-banner__desc">Good news! You qualify for our premium credit card with a ₹10,000 limit, a 30-day interest-free grace period, and instant approval.</p>
+              <p className="cc-banner__desc">Good news! You qualify for our premium credit card with a ₹10,000 limit, up to 45 interest-free days. Your branch manager reviews each application.</p>
             </div>
           </div>
           <Button variant="primary" size="sm" onClick={() => navigate('/customer/credit-card')}>Apply Now</Button>
@@ -619,7 +617,7 @@ export default function CustomerDashboard() {
                   const counterparty = isSender ? tx.receiverUserId : tx.senderUserId;
                   const counterpartyName = counterparty
                     ? `${counterparty.firstName} ${counterparty.lastName}`
-                    : 'Unknown Counterparty';
+                    : tx.type === 'deposit' ? 'Cash Deposit' : 'VaultBank Card';
 
                   return (
                     <div key={tx._id} className="tx-row">
@@ -707,7 +705,7 @@ export default function CustomerDashboard() {
       >
         <div className="breakdown-modal">
           <p className="breakdown-summary">
-            Here is the current distribution of your **{formatCurrency(totalBalance)}** portfolio:
+            Here is the current distribution of your <strong>{formatCurrency(totalBalance)}</strong> portfolio:
           </p>
           <div className="breakdown-list">
             {accounts.map(acc => {
@@ -743,7 +741,7 @@ export default function CustomerDashboard() {
               const counterparty = isSender ? tx.receiverUserId : tx.senderUserId;
               const counterpartyName = counterparty
                 ? `${counterparty.firstName} ${counterparty.lastName}`
-                : 'Unknown';
+                : tx.type === 'deposit' ? 'Cash Deposit' : 'VaultBank Card';
 
               return (
                 <div key={tx._id} className="tx-row">
@@ -808,7 +806,7 @@ export default function CustomerDashboard() {
                   <div key={tx._id} className="tx-row">
                     <div className="tx-row__info">
                       <span className="tx-row__name">
-                        {tx.type === 'deposit' ? 'Cash Deposit' : tx.type === 'withdrawal' ? 'Atm Withdrawal' : isSender ? 'Sent Out' : 'Received In'}
+                        {tx.type === 'deposit' ? 'Cash Deposit' : tx.type === 'withdrawal' ? 'Card or Auto-debit' : isSender ? 'Sent Out' : 'Received In'}
                       </span>
                       <span className="tx-row__desc">{tx.description || 'Transfer'}</span>
                       {tx.status === 'rejected' && tx.rejectionReason && (

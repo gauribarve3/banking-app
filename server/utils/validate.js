@@ -33,3 +33,9 @@ exports.passwordProblem = async (password) => {
   }
   return null;
 };
+
+// A positive amount in rupees and whole paise, or null
+exports.toAmount = (value) => {
+  const amount = Math.round(parseFloat(value) * 100) / 100;
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+};
