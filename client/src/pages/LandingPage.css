@@ -710,6 +710,26 @@
   }
 }
 
+@media (max-width: 600px) {
+  .landing-nav__container {
+    padding: 0 var(--space-4);
+    gap: var(--space-2);
+  }
+  .landing-nav__credit {
+    display: none;
+  }
+  .landing-nav__actions {
+    gap: var(--space-2);
+  }
+  .hero-section__container,
+  .mockup-grid,
+  .bento-grid,
+  .calculator-container,
+  .security-container {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Scroll reveal custom animations */
 .scroll-reveal {
   opacity: 0;

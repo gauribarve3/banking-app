@@ -269,7 +269,7 @@ export default function CustomerProfile() {
 
       {/* Account Aggregator Data Consent History Log */}
       <Card style={{ marginTop: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--color-border)', paddingBottom: '12px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--color-border)', paddingBottom: '12px' }}>
           <div>
             <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '700' }}>RBI Account Aggregator - Data Consent History</h3>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
