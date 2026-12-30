@@ -12,7 +12,7 @@ const signInWithGoogle = async (t, user, verified) => {
   let done;
   t.mock.method(passport, 'authenticate', (name, options, callback) => () => { done = callback(null, profile); });
   let url;
-  googleCallback({ query: {}, headers: {}, get: () => 'localhost' }, { redirect: (to) => { url = to; } }, () => {});
+  googleCallback({ query: {}, headers: {}, get: () => 'localhost', app: { get: () => ({ in: () => ({ disconnectSockets: () => {} }) }) } }, { redirect: (to) => { url = to; } }, () => {});
   await done;
   return url;
 };
@@ -27,6 +27,7 @@ test('first Google sign-in removes a password set before the email was proven', 
   assert.match(await signInWithGoogle(t, user, true), /\/auth\/google\/callback\?token=/);
   assert.strictEqual(user.googleId, 'g1');
   assert.strictEqual(user.password, undefined);
+  assert.strictEqual(user.tokenVersion, 1);
 
   let out;
   const res = { status: (code) => ({ json: (data) => { out = { code, ...data }; } }) };

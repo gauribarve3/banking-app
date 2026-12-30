@@ -7,6 +7,7 @@ process.env.JWT_SECRET = 'test-only';
 delete process.env.CLIENT_URL;
 const { app, server } = require('../server');
 const { safeClientUrl } = require('../config/clientUrl');
+const User = require('../models/User');
 const { authRateLimiter } = require('../middleware/rateLimiter');
 
 let url;
@@ -32,7 +33,8 @@ test('live updates need a valid login', async () => {
   assert.match(err.message, /log in/i);
 });
 
-test('a user cannot listen to someone else', async () => {
+test('a user cannot listen to someone else', async (t) => {
+  t.mock.method(User, 'findById', (id) => ({ select: async () => ({ _id: id, isActive: true }) }));
   const open = (userId) => new Promise((resolve, reject) => {
     const s = connect(url, { auth: { token: jwt.sign({ userId }, process.env.JWT_SECRET) }, reconnection: false });
     s.on('connect', () => resolve(s)); s.on('connect_error', reject);

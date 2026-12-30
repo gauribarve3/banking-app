@@ -60,6 +60,11 @@ const userSchema = new mongoose.Schema(
       minlength: 6,
       // Not required for Google OAuth users
     },
+    // Raised when the password changes, so logins from before it stop working
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
     role: {
       type: String,
       enum: ['customer', 'employee', 'admin'],
@@ -89,6 +94,11 @@ const userSchema = new mongoose.Schema(
 
     // Customer-specific: embedded accounts
     accounts: [accountSubSchema],
+    // Sent to other people today without a manager's approval (day in Indian time)
+    transferAllowance: {
+      day: { type: String },
+      used: { type: Number },
+    },
     assignedEmployeeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

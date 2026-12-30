@@ -10,7 +10,7 @@ import { PASSWORD_PATTERN, PASSWORD_HINT } from '../../utils/validation';
 import './CustomerProfile.css';
 
 export default function CustomerProfile() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, loginWithToken } = useAuth();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -99,6 +99,7 @@ export default function CustomerProfile() {
     setPasswordMsg({ type: '', text: '' });
     try {
       const res = await apiClient.patch('/auth/change-password', passwordData);
+      await loginWithToken(res.data.token); // the old login just stopped working
       setPasswordMsg({ type: 'success', text: res.data.message });
       setPasswordData({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
       setTimeout(() => setShowPasswordModal(false), 1500);

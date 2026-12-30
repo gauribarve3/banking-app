@@ -1,6 +1,6 @@
 const User = require('../models/User');
 const { isPhone } = require('../utils/validate');
-const { debit, canPay, isLockedFD } = require('../utils/balance');
+const { debit, canPay, isLockedFD, reserveDailyLimit, releaseDailyLimit } = require('../utils/balance');
 const Transaction = require('../models/Transaction');
 const Message = require('../models/Message');
 const DataConsent = require('../models/DataConsent');
@@ -233,11 +233,14 @@ exports.initiateTransfer = async (req, res) => {
       });
     }
 
-    // Determine if this needs approval
-    const needsApproval = transferAmount > LARGE_TRANSFER_THRESHOLD;
+    // One large transfer needs approval, and so do smaller ones to other people once they add up to more in a day
+    const toSelf = receiver._id.equals(sender._id);
+    const needsApproval = transferAmount > LARGE_TRANSFER_THRESHOLD
+      || (!toSelf && !(await reserveDailyLimit(sender._id, transferAmount)));
     const status = needsApproval ? 'pending' : 'completed';
 
     if (!needsApproval && !(await debit(sender._id, fromAccountNum, transferAmount))) {
+      if (!toSelf) await releaseDailyLimit(sender._id, transferAmount);
       return res.status(400).json({ success: false, message: 'Insufficient funds.' });
     }
 
@@ -302,7 +305,7 @@ exports.initiateTransfer = async (req, res) => {
     res.status(201).json({
       success: true,
       message: needsApproval
-        ? 'Transfer submitted for approval (amount exceeds ₹10,000).'
+        ? 'Transfer submitted for approval. Sending more than ₹10,000 in a day needs your branch manager.'
         : 'Transfer completed successfully.',
       transaction: populatedTx,
     });

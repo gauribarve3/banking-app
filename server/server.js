@@ -4,7 +4,6 @@ const passport = require('passport');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 require('dotenv').config();
 const mongoose = require('mongoose');
-const jwt = require('jsonwebtoken');
 
 const connectDB = require('./config/db');
 const { startMandateCron } = require('./cron/mandateProcessor');
@@ -40,9 +39,11 @@ const io = new Server(server, {
 app.set('io', io);
 
 // Socket.io: the room comes from the login token, so nobody can listen to another user
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   try {
-    socket.userId = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET).userId;
+    const user = await auth.userFromToken(socket.handshake.auth.token);
+    if (!user?.isActive) throw new Error('No longer valid');
+    socket.userId = user._id;
     next();
   } catch {
     next(new Error('Please log in again.'));

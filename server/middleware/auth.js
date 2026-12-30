@@ -1,6 +1,13 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+// Finds who a login token belongs to, or null if they are gone or changed their password since. Throws if it is invalid.
+const userFromToken = async (token) => {
+  const { userId, version = 0 } = jwt.verify(token, process.env.JWT_SECRET);
+  const user = await User.findById(userId).select('-password');
+  return user && (user.tokenVersion || 0) === version ? user : null;
+};
+
 const auth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -13,13 +20,11 @@ const auth = async (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    const user = await User.findById(decoded.userId).select('-password');
+    const user = await userFromToken(token);
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'User not found. Token may be invalid.',
+        message: 'Please log in again.',
       });
     }
 
@@ -47,3 +52,4 @@ const auth = async (req, res, next) => {
 };
 
 module.exports = auth;
+module.exports.userFromToken = userFromToken;
