@@ -10,19 +10,14 @@ export default function ChatBubble() {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const seenKey = `vaultbank_seen_${user?._id}`;
+  const [seenCount, setSeenCount] = useState(() => Number(localStorage.getItem(seenKey)) || 0);
   const messagesEndRef = useRef(null);
 
   const fetchMessages = async () => {
     try {
       const res = await apiClient.get('/customer/messages');
       setMessages(res.data.messages || []);
-      
-      // Calculate unread (messages with replies that customer hasn't seen? Or just total count change)
-      // For simplicity, we can clear unread when chat is opened
-      if (!isOpen) {
-        setUnreadCount(prev => prev + 1); // Simple visual notification on new load if closed
-      }
     } catch (err) {
       console.error('Fetch chat messages error:', err);
     }
@@ -41,12 +36,17 @@ export default function ChatBubble() {
     }
   }, [user]);
 
+  // Everything the manager wrote: their own messages and their replies
+  const managerCount = messages.filter((m) => m.senderUserId?._id !== user?._id || m.isReplied).length;
+  const unreadCount = Math.max(0, managerCount - seenCount);
+
   useEffect(() => {
     if (isOpen) {
-      setUnreadCount(0);
+      setSeenCount(managerCount);
+      localStorage.setItem(seenKey, managerCount);
       scrollToBottom();
     }
-  }, [isOpen, messages]);
+  }, [isOpen, messages, managerCount, seenKey]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -98,7 +98,6 @@ export default function ChatBubble() {
             <div className="chat-header-avatar">🧑‍💼</div>
             <div className="chat-header-info">
               <h4>Relationship Manager</h4>
-              <span className="online-indicator">Online</span>
             </div>
             <button className="chat-close-btn" onClick={() => setIsOpen(false)}>✕</button>
           </div>
@@ -111,7 +110,7 @@ export default function ChatBubble() {
             ) : (
               <div className="chat-messages-list">
                 {messages.map((msg) => {
-                  const isManagerInitiated = msg.senderUserId._id !== user._id;
+                  const isManagerInitiated = msg.senderUserId?._id !== user._id;
                   
                   return (
                     <div key={msg._id} className="message-wrapper">

@@ -96,9 +96,9 @@ export default function CreditCardHub() {
 
   const handleRepay = async (e) => {
     e.preventDefault();
-    const outstandingDues = creditCard.outstandingAmount + (creditCard.interestAccrued || 0);
+    const outstandingDues = Number((creditCard.outstandingAmount + (creditCard.interestAccrued || 0)).toFixed(2));
     if (!repayAmount || parseFloat(repayAmount) <= 0 || parseFloat(repayAmount) > outstandingDues) {
-      setError(`Please enter a repayment amount between ₹1 and ₹${outstandingDues.toLocaleString('en-IN')}.`);
+      setError(`Please enter a repayment amount between ₹0.01 and ₹${outstandingDues.toLocaleString('en-IN')}.`);
       return;
     }
     setActionLoading(true);
@@ -180,7 +180,7 @@ export default function CreditCardHub() {
               <div className="cc-promo-badge">EXCLUSIVE OFFER</div>
               <h2>VaultBank Premium Credit Card</h2>
               <p className="cc-promo-desc">
-                Step into a world of financial flexibility. Get access to interest-free credit for up to 30 days, instant card usage, and monthly credit building reports.
+                Step into a world of financial flexibility. Get access to interest-free credit for up to 45 days, instant card usage, and monthly credit building reports.
               </p>
               
               <div className="cc-benefits">
@@ -194,7 +194,7 @@ export default function CreditCardHub() {
                 <div className="cc-benefit-item">
                   <span className="benefit-icon">📅</span>
                   <div>
-                    <strong>30-Day Interest-Free Period</strong>
+                    <strong>45-Day Interest-Free Period</strong>
                     <p>Pay on time to build your score without extra interest</p>
                   </div>
                 </div>
@@ -211,7 +211,7 @@ export default function CreditCardHub() {
                 <div className="cc-apply-now">
                   <p className="eligibility-ok-text">🎉 Congratulations! You meet the combined balance criteria of ₹50,000.</p>
                   <Button variant="primary" size="lg" onClick={handleApply} isLoading={actionLoading}>
-                    Apply Instantly
+                    Apply Now
                   </Button>
                 </div>
               ) : (
@@ -422,7 +422,8 @@ export default function CreditCardHub() {
             id="spend-amount"
             label="Transaction Amount"
             type="number"
-            min="1"
+            min="0.01"
+            step="0.01"
             max={creditCard ? creditCard.availableLimit : 10000}
             placeholder="0.00"
             prefix="₹"
@@ -478,8 +479,9 @@ export default function CreditCardHub() {
             id="repay-amount"
             label="Repayment Amount"
             type="number"
-            min="1"
-            max={creditCard ? creditCard.outstandingAmount + (creditCard.interestAccrued || 0) : 10000}
+            min="0.01"
+            step="0.01"
+            max={creditCard ? (creditCard.outstandingAmount + (creditCard.interestAccrued || 0)).toFixed(2) : 10000}
             placeholder="0.00"
             prefix="₹"
             value={repayAmount}

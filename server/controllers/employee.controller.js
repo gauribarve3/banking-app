@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const { debit } = require('../utils/balance');
+const { dayRange } = require('../utils/dates');
 const Transaction = require('../models/Transaction');
 const Message = require('../models/Message');
 const DataConsent = require('../models/DataConsent');
@@ -56,15 +57,7 @@ exports.getCustomerLedger = async (req, res) => {
     };
 
     if (startDate || endDate) {
-      query.createdAt = {};
-      if (startDate) {
-        query.createdAt.$gte = new Date(startDate);
-      }
-      if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        query.createdAt.$lte = end;
-      }
+      query.createdAt = dayRange(startDate, endDate);
     }
 
     // Check for active Account Aggregator consent
@@ -287,7 +280,7 @@ exports.resolveTransaction = async (req, res) => {
 
     res.json({
       success: true,
-      message: `Transaction ${action}d successfully.`,
+      message: `Transaction ${action === 'approve' ? 'approved' : 'rejected'} successfully.`,
       transaction: populatedTx,
     });
   } catch (error) {
@@ -408,7 +401,7 @@ exports.resolveCreditCard = async (req, res) => {
     }
 
     await customer.save();
-    res.json({ success: true, message: `Credit card application ${action}d successfully.`, customer });
+    res.json({ success: true, message: `Credit card application ${action === 'approve' ? 'approved' : 'rejected'} successfully.` });
   } catch (error) {
     console.error('Resolve credit card error:', error);
     res.status(500).json({ success: false, message: 'Server error.' });
@@ -593,7 +586,7 @@ exports.getTransactionRiskContext = async (req, res) => {
       },
       {
         $project: {
-          hour: { $hour: '$createdAt' }
+          hour: { $hour: { date: '$createdAt', timezone: 'Asia/Kolkata' } }
         }
       },
       {

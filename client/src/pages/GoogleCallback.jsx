@@ -24,7 +24,7 @@ export default function GoogleCallback() {
           employee: '/employee/dashboard',
           admin: '/admin/dashboard',
         };
-        window.location.href = roleHome[user.role] || '/';
+        window.location.replace(roleHome[user.role] || '/'); // keeps the token out of the back button
       } catch (err) {
         console.error('Google login processing failed:', err);
         setError('Failed to complete Google authentication. Redirecting...');

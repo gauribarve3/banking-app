@@ -126,6 +126,7 @@ const userSchema = new mongoose.Schema(
       availableLimit: { type: Number, default: 10000 },
       outstandingAmount: { type: Number, default: 0 },
       interestAccrued: { type: Number, default: 0 },
+      interestUpdatedAt: { type: Date },
       lastBillingDate: { type: Date },
       dueDate: { type: Date },
       cibilScore: { type: Number, default: 750 },
@@ -159,7 +160,7 @@ userSchema.index(
 );
 
 // Pre-save hook to generate a clean, unique customer VPA
-userSchema.pre('save', async function (next) {
+userSchema.pre('save', async function () {
   if (this.role === 'customer' && !this.vpa) {
     const baseVpa = `${this.firstName.toLowerCase()}.${this.lastName.toLowerCase()}`.replace(/[^a-z0-9.]/g, '');
     let candidate = `${baseVpa}@vaultbank`;
@@ -172,7 +173,6 @@ userSchema.pre('save', async function (next) {
     }
     this.vpa = candidate;
   }
-  next();
 });
 
 // Virtual: full name

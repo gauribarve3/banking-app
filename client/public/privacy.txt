@@ -1,8 +1,9 @@
 VAULTBANK PRIVACY POLICY
+VaultBank is a student demo project, not a real bank. Please do not enter real bank details.
 Effective Date: June 29, 2026
 
 1. DATA RETRIEVAL & CONSENT SECURITY
-We are committed to securing your private financial statistics. All data sharing requested by relationship managers or third-party underwriters is subject to explicit customer approval via the Reservve Bank of India (RBI) Account Aggregator (AA) framework. Customers reserve full authority to grant, deny, or revoke data access at any time from their profile dashboard.
+We are committed to securing your private financial statistics. All data sharing requested by relationship managers or third-party underwriters is subject to explicit customer approval in a simulation of the RBI Account Aggregator (AA) model. Customers reserve full authority to grant, deny, or revoke data access at any time from their profile dashboard.
 
 2. LOGGED METRICS & USAGE SCOPE
 We collect and review transactional ledger details, credit usage history, and account summaries solely for internal processing, fraud screening, and credit card limit underwritings. We do not sell or lease your financial statistics to external brokers.

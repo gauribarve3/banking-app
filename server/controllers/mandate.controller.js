@@ -1,5 +1,6 @@
 const Mandate = require('../models/Mandate');
 const User = require('../models/User');
+const { toAmount } = require('../utils/validate');
 
 // GET /api/customer/mandates
 exports.getMandates = async (req, res) => {
@@ -26,6 +27,11 @@ exports.createMandate = async (req, res) => {
       });
     }
 
+    const mandateAmount = toAmount(amount);
+    if (!(mandateAmount >= 1) || isNaN(new Date(nextDeductionDate))) {
+      return res.status(400).json({ success: false, message: 'Enter an amount of at least ₹1 and a valid date.' });
+    }
+
     // Verify account exists and belongs to user
     const user = await User.findById(req.user._id);
     const account = user.accounts.find(a => a.accountNumber === customerAccountNum);
@@ -43,7 +49,7 @@ exports.createMandate = async (req, res) => {
       customerUserId: req.user._id,
       customerAccountNum,
       merchantName,
-      amount: parseFloat(amount),
+      amount: mandateAmount,
       frequency: frequency || 'monthly',
       category: category || 'other',
       nextDeductionDate: new Date(nextDeductionDate),

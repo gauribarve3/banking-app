@@ -12,10 +12,10 @@
 
 ## 📌 Overview
 
-VaultBank is a production-grade digital banking solution that solves the complexity of modern retail bank workflows. It features distinct portals for **Customers**, **Branch Employees (Relationship Managers)**, and **Administrators(Owner)**.
+VaultBank is a demo project that models the workflows of a modern retail bank. It is not a real bank and moves no real money. It features distinct portals for **Customers**, **Branch Employees (Relationship Managers)**, and **Administrators(Owner)**.
 
 Unlike standard dashboard-only banking demos, VaultBank implements active, secure banking logic:
-* **Interactive Transfers**: Internal transfers and domestic NEFT/IMPS simulation with transaction approval ceilings.
+* **Interactive Transfers**: Transfers by account number or UPI-style handle. Sending more than ₹10,000 in a day needs a branch manager's approval.
 * **Automated Recurring Mandates**: Standalone cron engine processing daily auto-debit payments for monthly/quarterly/yearly subscriptions.
 * **Direct Real-time Chat**: Instantly connects customers with their assigned Relationship Manager using Socket.io.
 * **Credit Card Hub**: Complete lifecycle simulation from credit score evaluation to credit card applications, dynamic limit assignment, usage graphing, and bill payments.
@@ -28,19 +28,19 @@ Unlike standard dashboard-only banking demos, VaultBank implements active, secur
 * **Unified Financial Dashboard**: Visualize asset allocations and transaction histories using live Chart.js graphs.
 * **Internal & External Transfers**: Send money between own accounts (Savings vs. Current) or transfer to beneficiaries with daily limits.
 * **Recurring Mandates**: Create and manage standing instructions for merchants with automated scheduled withdrawals.
-* **Credit Card Management**: Toggle card freeze states, view card statement periods, track current balance/available limit, and pay cards dynamically.
+* **Credit Card Management**: Apply for a card, track dues and available limit, simulate spending, and repay.
 * **KYC & Profile Hub**: Complete setup options, dynamic branch manager selection, and notification preferences.
 
 ### 🧑‍💼 Employee (Relationship Manager) Portal
 * **Customer Ledgers**: Search, filter, and inspect detailed profiles of assigned customers.
 * **Transaction Ceilings**: Approve or reject transactions that exceed customer security thresholds.
-* **Credit Card Underwriting**: Review card applications, evaluate risk, and set approved card limits.
+* **Credit Card Underwriting**: Review card applications, see each customer's card status, and unfreeze cards.
 * **Real-time Messaging**: Direct, secure communications with assigned customers.
 
 ### 👑 Admin Portal
-* **Employee Management**: Onboard, suspend, or configure branch employees.
+* **Employee Management**: Add, edit, or deactivate branch employees.
 * **Branch Management**: Register physical branches, assign unique IFSC-style branch codes, and track locations.
-* **Audit Trails & Security Settings**: Toggle global security policies, configure limits, and track system status.
+* **System Overview**: See transaction volume, balances by branch, and pending approvals, and export transactions.
 
 ---
 
@@ -122,7 +122,7 @@ banking-app/
 ## 💾 Installation & Setup
 
 ### Prerequisites
-* [Node.js](https://nodejs.org/) (v18 or higher recommended)
+* [Node.js](https://nodejs.org/) (v22 or higher)
 * [MongoDB](https://www.mongodb.com/try/download/community) (Local instance or MongoDB Atlas Connection String)
 * Google Developer Console Account (for Google OAuth client ID/secret)
 
@@ -143,6 +143,7 @@ Initialize the database with mock branches, managers, and customers:
 ```bash
 npm run seed
 ```
+The script stops if the database already has users. To delete everything in it and start again, run `npm run seed -- --wipe`.
 
 Start the development server:
 ```bash
@@ -179,9 +180,10 @@ GOOGLE_CLIENT_SECRET=GOCSPX-your_google_client_secret
 GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
 
 # Notifications Configuration (Optional)
-EMAIL_SERVICE=gmail
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASS=your_email_app_password
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your_email@gmail.com
+SMTP_PASS=your_email_app_password
 ```
 
 ### Client (`client/.env`)
@@ -200,12 +202,12 @@ VITE_API_URL=http://localhost:5000/api
 | **Auth** | GET | `/api/auth/google` | Trigger Google OAuth 2.0 redirection | No |
 | **Auth** | GET | `/api/auth/google/callback` | Callback endpoint for Google Auth | No |
 | **Auth** | GET | `/api/auth/me` | Fetch active user credentials | JWT |
-| **Customer** | GET | `/api/customer/dashboard` | Get balance, transactions history, and POC details | JWT (Customer) |
-| **Customer** | POST | `/api/customer/transfer` | Execute account-to-account or external transfer | JWT (Customer) |
+| **Customer** | GET | `/api/customer/accounts` | Get accounts, card status, and branch manager details | JWT (Customer) |
+| **Customer** | POST | `/api/customer/transfer` | Send money to another VaultBank account | JWT (Customer) |
 | **Customer** | GET | `/api/customer/managers` | Fetch list of active Branch Managers | JWT (Customer) |
-| **Customer** | POST | `/api/customer/setup-manager` | Set relationship manager for account activation | JWT (Customer) |
+| **Customer** | PATCH | `/api/customer/assign-manager` | Set relationship manager for account activation | JWT (Customer) |
 | **Employee** | GET | `/api/employee/customers` | Fetch ledger of assigned customers | JWT (Employee) |
-| **Employee** | POST | `/api/employee/approvals/:id` | Approve/Reject transactions exceeding ceilings | JWT (Employee) |
+| **Employee** | PATCH | `/api/employee/transactions/:id` | Approve/Reject transactions exceeding ceilings | JWT (Employee) |
 | **Admin** | POST | `/api/admin/employees` | Create and register new employee profiles | JWT (Admin) |
 
 ---

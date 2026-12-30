@@ -135,6 +135,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: connected ? 'ok' : 'error',
     timestamp: new Date().toISOString(),
+    version: process.env.RENDER_GIT_COMMIT?.slice(0, 7), // the commit is public; shows which one is live
     database: connected ? 'connected' : 'disconnected',
   });
 });

@@ -3,7 +3,7 @@ const User = require('../models/User');
 const { isEmail, passwordProblem } = require('../utils/validate');
 const Transaction = require('../models/Transaction');
 const Branch = require('../models/Branch');
-const crypto = require('crypto');
+const { dayRange } = require('../utils/dates');
 
 // GET /api/admin/analytics
 exports.getAnalytics = async (req, res) => {
@@ -108,13 +108,18 @@ exports.getEmployees = async (req, res) => {
 // POST /api/admin/employees
 exports.createEmployee = async (req, res) => {
   try {
-    const { firstName, lastName, email, password, assignedBranchId } = req.body;
+    const { firstName, lastName, email, password, assignedBranchId, salary } = req.body;
 
     if (!firstName || !lastName || !email || !password) {
       return res.status(400).json({
         success: false,
         message: 'firstName, lastName, email, and password are required.',
       });
+    }
+
+    const monthlySalary = parseFloat(salary);
+    if (salary !== undefined && !(monthlySalary >= 0)) {
+      return res.status(400).json({ success: false, message: 'Salary must be a non-negative number.' });
     }
 
     if (!isEmail(email)) {
@@ -159,6 +164,7 @@ exports.createEmployee = async (req, res) => {
       password: hashedPassword,
       role: 'employee',
       assignedBranchId: assignedBranchId || undefined,
+      salary: salary === undefined ? undefined : monthlySalary,
     });
 
     const employeeObj = employee.toJSON();
@@ -327,15 +333,7 @@ exports.getRecentTransactions = async (req, res) => {
     const query = {};
 
     if (startDate || endDate) {
-      query.createdAt = {};
-      if (startDate) {
-        query.createdAt.$gte = new Date(startDate);
-      }
-      if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        query.createdAt.$lte = end;
-      }
+      query.createdAt = dayRange(startDate, endDate);
     }
 
     let queryBuilder = Transaction.find(query).sort({ createdAt: -1 });
@@ -408,7 +406,7 @@ exports.updateCustomer = async (req, res) => {
     }
 
     if (assignedEmployeeId) {
-      const employee = await User.findOne({ _id: assignedEmployeeId, role: 'employee' });
+      const employee = await User.findOne({ _id: assignedEmployeeId, role: 'employee', isActive: true });
       if (!employee) {
         return res.status(404).json({ success: false, message: 'Branch Manager not found.' });
       }

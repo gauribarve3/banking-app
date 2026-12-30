@@ -22,9 +22,12 @@ export function AuthProvider({ children }) {
         const res = await apiClient.get('/auth/me');
         setUser(res.data.user);
         setToken(storedToken);
-      } catch {
-        localStorage.removeItem('vaultbank_token');
-        localStorage.removeItem('vaultbank_user');
+      } catch (err) {
+        // Only forget the login if the server refused it, not when it is asleep or unreachable
+        if ([401, 403].includes(err.response?.status)) {
+          localStorage.removeItem('vaultbank_token');
+          localStorage.removeItem('vaultbank_user');
+        }
         setUser(null);
         setToken(null);
       } finally {
